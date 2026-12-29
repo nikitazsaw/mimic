@@ -1,0 +1,316 @@
+package app.mimic.vpn.core.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import app.mimic.vpn.MainActivity
+import app.mimic.vpn.MimicApplication
+import app.mimic.vpn.R
+import app.mimic.vpn.core.log.LogLevel
+import app.mimic.vpn.core.log.LogRepository
+import app.mimic.vpn.core.model.ConnectionState
+import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.transport.Transport
+import app.mimic.vpn.core.transport.TransportFactory
+import app.mimic.vpn.core.transport.TransportStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/**
+ * Foreground-сервис VPN: поднимает TUN через [VpnService.Builder] и передаёт
+ * его транспорту выбранного протокола.
+ *
+ * Параметры TUN: IPv4 10.111.222.1/24, MTU 1500, маршрут 0.0.0.0/0,
+ * DNS 1.1.1.1 и 8.8.8.8. Собственный пакет исключается из VPN
+ * ([Builder.addDisallowedApplication]), чтобы дочерние процессы протоколов
+ * (тот же UID) не заворачивали свой управляющий трафик обратно в TUN.
+ */
+class MimicVpnService : VpnService() {
+
+    private val logs: LogRepository
+        get() = (application as MimicApplication).container.logs
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val tunnelMutex = Mutex()
+
+    private var tun: ParcelFileDescriptor? = null
+    private var transport: Transport? = null
+    private var currentProtocol: Protocol? = null
+    private var notificationJob: Job? = null
+
+    @Volatile
+    private var foregroundStarted = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel(this)
+        notificationJob = scope.launch {
+            VpnStatusStore.status.collect { status ->
+                if (!foregroundStarted) return@collect
+                if (status.state == ConnectionState.Connecting || status.state == ConnectionState.Connected) {
+                    notificationManager().notify(NOTIFICATION_ID, buildNotification(status))
+                }
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_CONNECT -> {
+                val protocol = Protocol.fromId(intent.getStringExtra(EXTRA_PROTOCOL_ID)) ?: Protocol.DEFAULT
+                promoteToForeground(buildNotification(VpnStatus(ConnectionState.Connecting, protocol)))
+                scope.launch { connect(protocol) }
+            }
+
+            ACTION_DISCONNECT -> {
+                promoteToForeground(
+                    buildNotification(
+                        VpnStatusStore.status.value.copy(state = ConnectionState.Disconnected),
+                    ),
+                )
+                scope.launch { disconnect(userInitiated = true) }
+            }
+
+            else -> {
+                logs.log(TAG, "Сервис запущен без действия — остановка", LogLevel.WARN)
+                promoteToForeground(buildNotification(VpnStatusStore.status.value))
+                stopForegroundCompat()
+                stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onRevoke() {
+        logs.log(TAG, "VPN отозван системой", LogLevel.WARN)
+        scope.launch { disconnect(userInitiated = false) }
+    }
+
+    override fun onDestroy() {
+        notificationJob?.cancel()
+        scope.cancel()
+        closeTunnel()
+        val state = VpnStatusStore.status.value.state
+        if (state == ConnectionState.Connected || state == ConnectionState.Connecting) {
+            VpnStatusStore.setDisconnected()
+            logs.log(TAG, "VPN остановлен")
+        }
+        super.onDestroy()
+    }
+
+    private suspend fun connect(protocol: Protocol) = tunnelMutex.withLock {
+        val status = VpnStatusStore.status.value
+        if (status.state == ConnectionState.Connected &&
+            currentProtocol == protocol &&
+            transport?.status() == TransportStatus.RUNNING
+        ) {
+            notificationManager().notify(NOTIFICATION_ID, buildNotification(status))
+            return@withLock
+        }
+
+        withContext(Dispatchers.IO) { closeTunnel() }
+        VpnStatusStore.setConnecting(protocol)
+        logs.log(TAG, "Подключение: ${getString(protocol.titleRes)}")
+
+        try {
+            withContext(Dispatchers.IO) {
+                val fd = establishTun()
+                try {
+                    val newTransport = TransportFactory.create(this@MimicVpnService, protocol, fd, logs)
+                    newTransport.start()
+                    tun = fd
+                    transport = newTransport
+                    currentProtocol = protocol
+                } catch (e: Throwable) {
+                    runCatching { fd.close() }
+                    throw e
+                }
+            }
+            VpnStatusStore.setConnected(protocol, System.currentTimeMillis())
+            logs.log(
+                TAG,
+                "Туннель поднят: ${getString(protocol.titleRes)} ($TUN_ADDRESS/$TUN_PREFIX_LENGTH, MTU $TUN_MTU)",
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val message = e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.error_vpn_unknown)
+            logs.log(TAG, "Ошибка подключения: $message", LogLevel.ERROR)
+            VpnStatusStore.setError(message, protocol)
+            stopForegroundCompat()
+            stopSelf()
+        }
+    }
+
+    private suspend fun disconnect(userInitiated: Boolean) = tunnelMutex.withLock {
+        val hadTunnel = transport != null || tun != null
+        val previousState = VpnStatusStore.status.value.state
+        withContext(Dispatchers.IO) { closeTunnel() }
+        currentProtocol = null
+        if (userInitiated || hadTunnel ||
+            previousState == ConnectionState.Connecting || previousState == ConnectionState.Connected
+        ) {
+            VpnStatusStore.setDisconnected()
+            logs.log(TAG, if (userInitiated) "VPN отключён пользователем" else "VPN остановлен")
+        }
+        stopForegroundCompat()
+        stopSelf()
+    }
+
+    private fun establishTun(): ParcelFileDescriptor {
+        val builder = Builder()
+            .setSession(SESSION_NAME)
+            .setMtu(TUN_MTU)
+            .addAddress(TUN_ADDRESS, TUN_PREFIX_LENGTH)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer(PRIMARY_DNS)
+            .addDnsServer(SECONDARY_DNS)
+        try {
+            builder.addDisallowedApplication(packageName)
+        } catch (_: PackageManager.NameNotFoundException) {
+        }
+        return builder.establish()
+            ?: throw IOException(getString(R.string.error_vpn_establish_null))
+    }
+
+    private fun closeTunnel() {
+        val active = transport
+        transport = null
+        if (active != null) {
+            runCatching { active.stop() }
+                .onFailure { logs.log(TAG, "Ошибка остановки транспорта: ${it.message}", LogLevel.WARN) }
+        }
+        val fd = tun
+        tun = null
+        if (fd != null) {
+            runCatching { fd.close() }
+                .onFailure { logs.log(TAG, "Ошибка закрытия TUN: ${it.message}", LogLevel.WARN) }
+        }
+        currentProtocol = null
+    }
+
+    private fun promoteToForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        foregroundStarted = true
+    }
+
+    private fun stopForegroundCompat() {
+        foregroundStarted = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun buildNotification(status: VpnStatus): Notification {
+        val protocolName = status.protocol?.let { getString(it.titleRes) }
+        val title = when (status.state) {
+            ConnectionState.Connecting -> getString(R.string.notification_connecting)
+            ConnectionState.Connected -> getString(R.string.notification_connected)
+            else -> getString(R.string.notification_disconnecting)
+        }
+        val text = when {
+            protocolName != null && status.state == ConnectionState.Connected ->
+                getString(R.string.notification_connected_text, protocolName)
+
+            protocolName != null && status.state == ConnectionState.Connecting ->
+                getString(R.string.notification_connecting_text, protocolName)
+
+            else -> getString(R.string.notification_channel_description)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_mimic)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (status.state == ConnectionState.Connecting || status.state == ConnectionState.Connected) {
+            val disconnectIntent = PendingIntent.getForegroundService(
+                this,
+                1,
+                Intent(this, MimicVpnService::class.java).setAction(ACTION_DISCONNECT),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, getString(R.string.notification_action_disconnect), disconnectIntent)
+        }
+        return builder.build()
+    }
+
+    private fun notificationManager(): NotificationManager =
+        getSystemService(NotificationManager::class.java)
+
+    companion object {
+        const val ACTION_CONNECT = "app.mimic.vpn.action.CONNECT"
+        const val ACTION_DISCONNECT = "app.mimic.vpn.action.DISCONNECT"
+        const val EXTRA_PROTOCOL_ID = "app.mimic.vpn.extra.PROTOCOL_ID"
+
+        const val TUN_ADDRESS = "10.111.222.1"
+        const val TUN_PREFIX_LENGTH = 24
+        const val TUN_MTU = 1500
+        const val PRIMARY_DNS = "1.1.1.1"
+        const val SECONDARY_DNS = "8.8.8.8"
+
+        private const val TAG = "VPN"
+        private const val SESSION_NAME = "Mimic"
+        private const val CHANNEL_ID = "mimic_vpn"
+        private const val NOTIFICATION_ID = 1001
+
+        fun start(context: Context, protocol: Protocol) {
+            val intent = Intent(context, MimicVpnService::class.java)
+                .setAction(ACTION_CONNECT)
+                .putExtra(EXTRA_PROTOCOL_ID, protocol.id)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            val intent = Intent(context, MimicVpnService::class.java)
+                .setAction(ACTION_DISCONNECT)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun createNotificationChannel(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.notification_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.notification_channel_description)
+                setShowBadge(false)
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+}

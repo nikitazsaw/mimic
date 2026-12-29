@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mimic</string>
+
+    <!-- Навигация -->
+    <string name="nav_home">Главная</string>
+    <string name="nav_protocols">Протоколы</string>
+    <string name="nav_profiles">Профили</string>
+    <string name="nav_logs">Журнал</string>
+    <string name="nav_settings">Настройки</string>
+
+    <!-- Главная -->
+    <string name="home_status_disconnected">Отключено</string>
+    <string name="home_status_connecting">Подключение…</string>
+    <string name="home_status_connected">Подключено</string>
+    <string name="home_status_error">Ошибка</string>
+    <string name="home_connected_detail">Активный протокол: %1$s</string>
+    <string name="home_connect">Подключить</string>
+    <string name="home_connecting">Подключение…</string>
+    <string name="home_disconnect">Отключить</string>
+    <string name="home_retry">Повторить</string>
+    <string name="home_protocol_label">Протокол</string>
+    <string name="home_profile_label">Профиль</string>
+    <string name="home_profile_none">Не выбран</string>
+    <string name="home_change">Сменить</string>
+    <string name="home_open">Открыть</string>
+    <string name="home_stats_received">Получено</string>
+    <string name="home_stats_sent">Отправлено</string>
+    <string name="home_stats_duration">Время</string>
+    <string name="home_stats_note">Показатели трафика — заглушка: реальный транспорт ещё не подключён.</string>
+    <string name="home_error_consent_denied">Без разрешения системы VPN подключить нельзя.</string>
+
+    <!-- Протоколы -->
+    <string name="protocols_subtitle">Выберите протокол для подключения. Нативные клиенты протоколов будут добавлены в следующих версиях.</string>
+    <string name="protocols_selected">Выбран</string>
+    <string name="protocols_not_bundled">Клиент не встроен</string>
+    <string name="protocol_wdtt">WDTT</string>
+    <string name="protocol_wdtt_summary">VPN-туннель поверх VK Calls (WDTT Plus)</string>
+    <string name="protocol_qwdtt">qWDTT</string>
+    <string name="protocol_qwdtt_summary">VPN-туннель поверх VK Calls (qWDTT)</string>
+    <string name="protocol_csqtt">CSQTT</string>
+    <string name="protocol_csqtt_summary">VPN-туннель поверх VK Calls (CSQTT)</string>
+    <string name="protocol_rovs">RoVS</string>
+    <string name="protocol_rovs_summary">Защищённый туннель поверх TURN/RTP (на базе CSQTT)</string>
+    <string name="protocol_soar">Soar</string>
+    <string name="protocol_soar_summary">DNS-туннель (getlantern/soar)</string>
+    <string name="protocol_jorey">Jorey</string>
+    <string name="protocol_jorey_summary">Прокси SOCKS5 поверх KCP/UDP</string>
+    <string name="protocol_mrtt">MRTT</string>
+    <string name="protocol_mrtt_summary">VPN-туннель поверх VK Calls (MRTT)</string>
+    <string name="protocol_tots_vb_chat">ToTS · ВБ Чат</string>
+    <string name="protocol_tots_vb_chat_summary">Tun over Trusted Services · вариант «ВБ Чат»</string>
+    <string name="protocol_tots_vk_workspace_max">ToTS · VK Workspace / MAX</string>
+    <string name="protocol_tots_vk_workspace_max_summary">Tun over Trusted Services · VK Workspace и MAX</string>
+
+    <!-- Профили -->
+    <string name="profiles_empty_title">Профилей пока нет</string>
+    <string name="profiles_empty_text">Добавьте профиль по ссылке, из QR-кода или вручную.</string>
+    <string name="profiles_add_link">По ссылке</string>
+    <string name="profiles_add_qr">QR-код</string>
+    <string name="profiles_add_manual">Вручную</string>
+    <string name="profiles_active">Активен</string>
+    <string name="profiles_delete">Удалить</string>
+    <string name="profiles_delete_title">Удалить профиль?</string>
+    <string name="profiles_delete_text">Профиль «%1$s» будет удалён.</string>
+    <string name="profiles_dialog_link_title">Добавить по ссылке</string>
+    <string name="profiles_dialog_link_hint">Ссылка или ключ конфигурации</string>
+    <string name="profiles_dialog_name_label">Название</string>
+    <string name="profiles_dialog_name_hint">Например, «Мой сервер»</string>
+    <string name="profiles_dialog_manual_title">Добавить вручную</string>
+    <string name="profiles_dialog_config_label">Конфигурация</string>
+    <string name="profiles_dialog_protocol_label">Протокол</string>
+    <string name="profiles_dialog_qr_title">QR-код</string>
+    <string name="profiles_dialog_qr_text">Сканирование QR-кодов пока не подключено. Добавьте профиль по ссылке или вручную.</string>
+    <string name="profile_default_name">Профиль %1$d</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_ok">Понятно</string>
+
+    <!-- Настройки -->
+    <string name="settings_section_connection">Подключение</string>
+    <string name="settings_auto_connect_title">Автоподключение</string>
+    <string name="settings_auto_connect_summary">Подключаться при запуске приложения (заглушка)</string>
+    <string name="settings_kill_switch_title">Kill Switch</string>
+    <string name="settings_kill_switch_summary">Блокировать трафик при обрыве VPN (заглушка)</string>
+    <string name="settings_section_logs">Журнал</string>
+    <string name="settings_verbose_logs_title">Подробный журнал</string>
+    <string name="settings_verbose_logs_summary">Записывать больше диагностических событий (заглушка)</string>
+    <string name="settings_section_about">О приложении</string>
+    <string name="settings_version">Версия %1$s</string>
+    <string name="settings_about_text">Mimic — VPN-клиент для Android. Приложение написано с нуля; нативные клиенты протоколов подключаются как дочерние процессы.</string>
+
+    <!-- Журнал -->
+    <string name="logs_empty">Событий пока нет. Подключите или отключите VPN, чтобы увидеть записи.</string>
+    <string name="logs_clear">Очистить журнал</string>
+    <string name="logs_count">Записей: %1$d</string>
+
+    <!-- Уведомление -->
+    <string name="notification_channel_name">VPN-подключение</string>
+    <string name="notification_channel_description">Постоянное уведомление во время работы VPN</string>
+    <string name="notification_connecting">Mimic подключается</string>
+    <string name="notification_connecting_text">Протокол: %1$s</string>
+    <string name="notification_connected">Mimic подключён</string>
+    <string name="notification_connected_text">Протокол: %1$s</string>
+    <string name="notification_disconnecting">Mimic отключается</string>
+    <string name="notification_action_disconnect">Отключить</string>
+
+    <!-- Ошибки -->
+    <string name="error_vpn_unknown">Не удалось поднять VPN-туннель</string>
+    <string name="error_vpn_establish_null">Система не выдала TUN-интерфейс (нет разрешения VPN?)</string>
+</resources>
