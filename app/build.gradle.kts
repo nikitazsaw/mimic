@@ -67,7 +67,7 @@ android {
         jniLibs {
             // Нативные клиенты протоколов запускаются как исполняемые файлы из nativeLibraryDir.
             useLegacyPackaging = true
-            keepDebugSymbols += setOf("**/librovs.so", "**/libmimic-jorey.so", "**/libtots.so", "**/libmrtt.so")
+            keepDebugSymbols += setOf("**/librovs.so", "**/libmimic-jorey.so", "**/libtots.so", "**/libmrtt.so", "**/libqwdtt.so")
         }
     }
 }
@@ -227,5 +227,47 @@ val fetchMrttCore by tasks.registering {
 }
 
 tasks.named("preBuild") {
-    dependsOn(fetchRovsCore, fetchTotsCore, fetchMrttCore)
+    dependsOn(fetchRovsCore, fetchTotsCore, fetchMrttCore, fetchQwdttCore)
+}
+
+// Скачивает и проверяет закреплённое ядро qWDTT (qwdtt-android-19f623aa.zip) в
+// app/src/main/jniLibs и лицензионный файл в app/src/main/assets/licenses/qwdtt.
+val fetchQwdttCore by tasks.registering {
+    group = "build"
+    description = "Fetches pinned qWDTT core binaries and license files"
+    val script = rootProject.file("scripts/fetch-qwdtt-core.py")
+    val lockFile = rootProject.file("native/lock.json")
+    val targets = listOf("arm64-v8a", "armeabi-v7a", "x86_64").map {
+        layout.projectDirectory.file("src/main/jniLibs/$it/libqwdtt.so")
+    }
+    val licenses = listOf("qWDTT-LICENSE").map {
+        layout.projectDirectory.file("src/main/assets/licenses/qwdtt/$it")
+    }
+    inputs.file(script)
+    inputs.file(lockFile)
+    outputs.files(targets + licenses)
+    doLast {
+        val python = listOf("python3", "python").firstOrNull { executable ->
+            runCatching {
+                ProcessBuilder(executable, "--version")
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                    .waitFor() == 0
+            }.getOrDefault(false)
+        } ?: error("Для загрузки ядра qWDTT нужен Python 3 (python3 или python в PATH)")
+        val process = ProcessBuilder(
+            python,
+            script.absolutePath,
+            "--root",
+            rootProject.projectDir.absolutePath,
+        )
+            .directory(rootProject.projectDir)
+            .inheritIO()
+            .start()
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+            error("scripts/fetch-qwdtt-core.py завершился с кодом $exitCode")
+        }
+    }
 }

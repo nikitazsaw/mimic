@@ -48,6 +48,14 @@ def mrtt_license_dest(root: Path, name: str) -> Path:
     return root / "app" / "src" / "main" / "assets" / "licenses" / "mrtt" / name
 
 
+def qwdtt_dest(root: Path, abi: str) -> Path:
+    return root / "app" / "src" / "main" / "jniLibs" / abi / "libqwdtt.so"
+
+
+def qwdtt_license_dest(root: Path, name: str) -> Path:
+    return root / "app" / "src" / "main" / "assets" / "licenses" / "qwdtt" / name
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
