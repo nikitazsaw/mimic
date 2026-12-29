@@ -21,6 +21,9 @@ import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.mrtt.MrttErrorMessages
+import app.mimic.vpn.core.csqtt.CsqttErrorMessages
+import app.mimic.vpn.core.soar.SoarErrorMessages
+import app.mimic.vpn.core.wdtt.WdttErrorMessages
 import app.mimic.vpn.core.qwdtt.QwdttErrorMessages
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsDefaults
@@ -207,6 +210,45 @@ class MimicVpnService : VpnService() {
                         }
                         StaleCoreCleaner.killStaleCores(applicationContext)
                         TransportFactory.createQwdtt(
+                            context = this@MimicVpnService,
+                            config = profile.config,
+                            logs = logs,
+                            tunProvider = tunProvider,
+                        )
+                    }
+
+                    Protocol.WDTT -> {
+                        if (profile == null || profile.protocol != Protocol.WDTT) {
+                            throw IOException(WdttErrorMessages.NO_PROFILE)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        TransportFactory.createWdtt(
+                            context = this@MimicVpnService,
+                            config = profile.config,
+                            logs = logs,
+                            tunProvider = tunProvider,
+                        )
+                    }
+
+                    Protocol.CSQTT -> {
+                        if (profile == null || profile.protocol != Protocol.CSQTT) {
+                            throw IOException(CsqttErrorMessages.NO_PROFILE)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        TransportFactory.createCsqtt(
+                            context = this@MimicVpnService,
+                            config = profile.config,
+                            logs = logs,
+                            tunProvider = tunProvider,
+                        )
+                    }
+
+                    Protocol.SOAR -> {
+                        if (profile == null || profile.protocol != Protocol.SOAR) {
+                            throw IOException(SoarErrorMessages.PROFILE_NOT_FOUND)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        TransportFactory.createSoar(
                             context = this@MimicVpnService,
                             config = profile.config,
                             logs = logs,

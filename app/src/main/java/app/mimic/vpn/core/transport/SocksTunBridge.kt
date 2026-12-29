@@ -1,0 +1,102 @@
+package app.mimic.vpn.core.transport
+
+import android.content.Context
+import android.os.ParcelFileDescriptor
+import app.mimic.vpn.core.log.LogLevel
+import app.mimic.vpn.core.log.LogRepository
+import hev.htproxy.TProxyService
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Мост «TUN → SOCKS5» на нативном hev-socks5-tunnel (AAR 2.21.0, MIT).
+ *
+ * Нужен протоколам, чьё ядро поднимает локальный SOCKS5 (WDTT Plus, Soar,
+ * qWDTT/CSQTT в режиме моста): он получает TUN fd, созданный VpnService,
+ * и перенаправляет TCP-сессии и UDP-датаграммы в SOCKS5 ядра.
+ *
+ * Вызовы JNI блокируются только на старте/остановке; состояние гонок
+ * защищено [started] (одновременный старт/стоп запрещены).
+ */
+class SocksTunBridge(
+    private val context: Context,
+    private val tunFd: ParcelFileDescriptor,
+    private val mtu: Int,
+    private val ipv4: String,
+    private val socksAddress: String = "127.0.0.1",
+    private val socksPort: Int,
+    private val socksUser: String,
+    private val socksPassword: String,
+    private val udpMode: String = "udp",
+    private val logs: LogRepository?,
+    private val tag: String = "SOCKS-TUN",
+) : Closeable {
+
+    private val started = AtomicBoolean(false)
+    private var fdNumber: Int = -1
+    private var configFile: File? = null
+
+    /** Запускает туннель; возвращается после запуска рабочего потока. */
+    @Throws(IOException::class)
+    fun start() {
+        if (!started.compareAndSet(false, true)) {
+            throw IOException("Мост TUN→SOCKS уже запущен")
+        }
+        val config = File(context.cacheDir, "hev/bridge-${UUID.randomUUID()}.yaml")
+        try {
+            config.parentFile?.mkdirs()
+            config.writeText(buildYaml(), Charsets.UTF_8)
+            configFile = config
+            fdNumber = tunFd.detachFd()
+            val ok = TProxyService.TProxyStartService(config.absolutePath, fdNumber)
+            if (!ok) throw IOException("Не удалось запустить мост TUN→SOCKS")
+            logs?.log(tag, "Мост TUN→SOCKS запущен (SOCKS $socksAddress:$socksPort, MTU $mtu)")
+        } catch (e: Throwable) {
+            started.set(false)
+            if (fdNumber >= 0) {
+                runCatching { ParcelFileDescriptor.adoptFd(fdNumber).close() }
+                fdNumber = -1
+            }
+            throw IOException(e.message ?: "Мост TUN→SOCKS не запустился", e)
+        }
+    }
+
+    /** Останавливает туннель и закрывает TUN fd. */
+    override fun close() {
+        if (!started.compareAndSet(true, false)) return
+        runCatching { TProxyService.TProxyStopService() }
+        if (fdNumber >= 0) {
+            runCatching { ParcelFileDescriptor.adoptFd(fdNumber).close() }
+            fdNumber = -1
+        }
+        configFile?.let { file -> runCatching { file.delete() } }
+        configFile = null
+    }
+
+    /** Счётчики туннеля: [txPackets, txBytes, rxPackets, rxBytes]. */
+    fun stats(): LongArray = runCatching { TProxyService.TProxyGetStats() }.getOrDefault(LongArray(4))
+
+    fun isRunning(): Boolean = runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
+
+    private fun buildYaml(): String {
+        val yaml = StringBuilder()
+        yaml.append("tunnel:\n")
+        yaml.append("  name: fd\n")
+        yaml.append("  mtu: $mtu\n")
+        yaml.append("  ipv4: $ipv4\n")
+        yaml.append("  icmp: off\n")
+        yaml.append("socks5:\n")
+        yaml.append("  port: $socksPort\n")
+        yaml.append("  address: $socksAddress\n")
+        yaml.append("  udp: $udpMode\n")
+        if (socksUser.isNotEmpty()) yaml.append("  username: '$socksUser'\n")
+        if (socksPassword.isNotEmpty()) yaml.append("  password: '$socksPassword'\n")
+        yaml.append("misc:\n")
+        yaml.append("  log-level: warn\n")
+        yaml.append("  connect-timeout: 15000\n")
+        return yaml.toString()
+    }
+}

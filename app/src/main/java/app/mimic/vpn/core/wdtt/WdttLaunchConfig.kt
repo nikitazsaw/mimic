@@ -13,6 +13,7 @@ data class WdttLaunchConfig(
     val hashes: List<String>,
     val start: JSONObject,
     val masqueServerBootstrap: Boolean,
+    val socksPort: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("args", JSONArray().apply { args.forEach { put(it) } })
@@ -65,6 +66,7 @@ data class WdttLaunchConfig(
                 hashes = calls,
                 start = start,
                 masqueServerBootstrap = config.rtMasqueServerBootstrap,
+                socksPort = config.socksPort,
             )
         }
     }

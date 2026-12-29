@@ -61,7 +61,7 @@ data class QwdttConfig(
         const val DEFAULT_TURN_TCP = true
         const val DEFAULT_OBFS = "audio"
         const val MAX_HASHES = 6
-        const val MAX_WORKERS = 6 * 9 // 54: 6 слотов по 9
+        const val MAX_WORKERS = MAX_HASHES * 27 // 162, как в референсе и в ядре (1..162)
         const val MIN_HASH_BYTES = 16
         const val MAX_PASSWORD_BYTES = 256
         val OBFUSCATIONS = listOf("audio", "video", "unified")

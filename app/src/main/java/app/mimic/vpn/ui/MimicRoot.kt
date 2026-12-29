@@ -316,6 +316,7 @@ private fun MimicRootContent(
                         onSecretChange = viewModel::setAddSecret,
                         onToggleSecret = viewModel::toggleAddSecretVisible,
                         onRovsChange = viewModel::updateRovsForm,
+                        onVpnChange = viewModel::updateVpnForm,
                         onOpenProtocolSheet = viewModel::openAddProtocolSheet,
                         onSubmitManual = viewModel::submitManual,
                     )

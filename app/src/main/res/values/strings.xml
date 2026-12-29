@@ -411,4 +411,31 @@
     <string name="tots_max_toast_bound">MAX привязан: группа %1$s</string>
     <string name="tots_max_toast_unbound">Привязка MAX удалена</string>
     <string name="tots_max_action">Привязать MAX</string>
+
+    <!-- Экран профиля qWDTT/WDTT/CSQTT/Soar: поля из референсных скриншотов. -->
+    <string name="add_vpn_raw_port_label">Порт RAW</string>
+    <string name="add_vpn_raw_port_hint">56003</string>
+    <string name="add_vpn_wg_port_label">Порт WG</string>
+    <string name="add_vpn_wg_port_hint">56001</string>
+    <string name="add_vpn_local_port_label">Локальный порт</string>
+    <string name="add_vpn_local_port_hint">9000</string>
+    <string name="add_vpn_turn_source_label">Источник TURN</string>
+    <string name="add_vpn_source_teams">VK Teams</string>
+    <string name="add_vpn_source_teams_account">С аккаунтом</string>
+    <string name="add_vpn_source_vk">VK</string>
+    <string name="add_vpn_source_max">MAX</string>
+    <string name="add_vpn_hint_teams">VK Teams без аккаунта: хеши звонков не нужны.</string>
+    <string name="add_vpn_hint_teams_account">TURN берётся из привязанного аккаунта VK Teams.</string>
+    <string name="add_vpn_hint_vk">Хеши звонков VK: 1–6 ссылок vk.com/call/join/… или хешей.</string>
+    <string name="add_vpn_hint_max">TURN из привязанной группы MAX.</string>
+    <string name="add_vpn_workers_label">Воркеры</string>
+    <string name="add_vpn_workers_hint_qwdtt">От 9 до 162 с шагом 9</string>
+    <string name="add_vpn_workers_hint_wdtt">От 9 до 108 с шагом 9</string>
+    <string name="add_vpn_workers_hint_csqtt">От 5 до 100 с шагом 10</string>
+    <string name="add_vpn_turn_tcp">TCP/TLS</string>
+    <string name="add_vpn_turn_sni_label">Внешний SNI</string>
+    <string name="add_vpn_turn_sni_hint">ya.ru</string>
+    <string name="add_vpn_masque_label">Резерв MASQUE Cloudflare</string>
+    <string name="add_vpn_masque_title">Включить MASQUE</string>
+    <string name="add_vpn_masque_bootstrap">Bootstrap MASQUE-сервера</string>
 </resources>

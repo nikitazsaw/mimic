@@ -5,7 +5,9 @@ import android.os.ParcelFileDescriptor
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
-import app.mimic.vpn.core.transport.TunFdSocket
+import app.mimic.vpn.core.transport.SocksTunBridge
+import app.mimic.vpn.core.transport.TunConfig
+import app.mimic.vpn.core.transport.TunProvider
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportStatus
 import java.io.BufferedReader
@@ -27,7 +29,11 @@ import java.util.concurrent.atomic.AtomicReference
 class WdttAdapter(
     private val context: Context,
     private val launchConfig: WdttLaunchConfig,
+    private val socksUser: String,
+    private val socksPassword: String,
     private val logs: LogRepository,
+    private val tunProvider: TunProvider,
+    private val tunConfig: TunConfig,
 ) : Transport {
 
     override val protocol: Protocol = Protocol.WDTT
@@ -48,12 +54,10 @@ class WdttAdapter(
 
     override fun status(): TransportStatus = state.get()
 
-    fun attach(tunFdSocket: TunFdSocket): Transport {
-        this.tunFdSocket = tunFdSocket
-        return this
-    }
-
-    private var tunFdSocket: TunFdSocket? = null
+    @Volatile
+    private var tunFd: android.os.ParcelFileDescriptor? = null
+    @Volatile
+    private var bridge: SocksTunBridge? = null
 
     override fun start() {
         if (!state.compareAndSet(TransportStatus.STOPPED, TransportStatus.STARTING)) {
@@ -88,9 +92,27 @@ class WdttAdapter(
             if (!ready) {
                 throw IOException(failure.get() ?: WdttErrorMessages.CORE_TIMEOUT)
             }
+            val fd = tunProvider.establish(tunConfig)
+            tunFd = fd
+            val newBridge = SocksTunBridge(
+                context = context,
+                tunFd = fd,
+                mtu = tunConfig.mtu,
+                ipv4 = tunConfig.address,
+                socksPort = launchConfig.socksPort,
+                socksUser = socksUser,
+                socksPassword = socksPassword,
+                logs = logs,
+                tag = TAG,
+            )
+            newBridge.start()
+            bridge = newBridge
+
             state.set(TransportStatus.RUNNING)
         } catch (e: Throwable) {
             stopping.set(true)
+            runCatching { bridge?.close() }
+            bridge = null
             terminateProcess()
             state.set(TransportStatus.FAILED)
             throw e
@@ -100,6 +122,10 @@ class WdttAdapter(
     override fun stop() {
         if (state.get() == TransportStatus.STOPPED) return
         stopping.set(true)
+        bridge?.let { b -> runCatching { b.close() } }
+        bridge = null
+        tunFd?.let { fd -> runCatching { fd.close() } }
+        tunFd = null
         terminateProcess()
         state.set(TransportStatus.STOPPED)
     }

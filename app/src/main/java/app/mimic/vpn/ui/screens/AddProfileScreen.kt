@@ -88,6 +88,8 @@ import app.mimic.vpn.ui.components.Spinner
 import app.mimic.vpn.ui.components.rememberPressScale
 import app.mimic.vpn.ui.components.rememberReducedMotion
 import app.mimic.vpn.ui.data.RovsFormState
+import app.mimic.vpn.ui.data.VpnFormState
+import app.mimic.vpn.ui.data.VpnFormMapper
 import app.mimic.vpn.ui.model.ui
 import app.mimic.vpn.ui.theme.MimicText
 import app.mimic.vpn.ui.theme.mimicColors
@@ -108,6 +110,7 @@ fun AddProfileScreen(
     onSecretChange: (String) -> Unit,
     onToggleSecret: () -> Unit,
     onRovsChange: ((RovsFormState) -> RovsFormState) -> Unit,
+    onVpnChange: ((VpnFormState) -> VpnFormState) -> Unit,
     onOpenProtocolSheet: () -> Unit,
     onSubmitManual: () -> Unit,
 ) {
@@ -185,6 +188,7 @@ fun AddProfileScreen(
                 onSecretChange = onSecretChange,
                 onToggleSecret = onToggleSecret,
                 onRovsChange = onRovsChange,
+                onVpnChange = onVpnChange,
                 onOpenProtocolSheet = onOpenProtocolSheet,
                 onSubmitManual = onSubmitManual,
             )
@@ -447,6 +451,7 @@ private fun ManualTab(
     onSecretChange: (String) -> Unit,
     onToggleSecret: () -> Unit,
     onRovsChange: ((RovsFormState) -> RovsFormState) -> Unit,
+    onVpnChange: ((VpnFormState) -> VpnFormState) -> Unit,
     onOpenProtocolSheet: () -> Unit,
     onSubmitManual: () -> Unit,
 ) {
@@ -541,6 +546,14 @@ private fun ManualTab(
                 onSecretChange = onSecretChange,
                 onToggleSecret = onToggleSecret,
                 onRovsChange = onRovsChange,
+                onSubmit = onSubmitManual,
+            )
+        } else if (VpnFormMapper.supportsForm(form.protocol)) {
+            VpnFormSection(
+                protocol = form.protocol,
+                vpn = form.vpn,
+                enabled = !form.busy,
+                onVpnChange = onVpnChange,
                 onSubmit = onSubmitManual,
             )
         } else {

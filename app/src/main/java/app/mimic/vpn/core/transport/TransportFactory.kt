@@ -20,6 +20,20 @@ import app.mimic.vpn.core.qwdtt.QwdttConfig
 import app.mimic.vpn.core.qwdtt.QwdttCoreConfig
 import app.mimic.vpn.core.qwdtt.QwdttErrorMessages
 import app.mimic.vpn.core.qwdtt.QwdttLink
+import app.mimic.vpn.core.wdtt.WdttAdapter
+import app.mimic.vpn.core.wdtt.WdttConfig
+import app.mimic.vpn.core.wdtt.WdttDeviceInfo
+import app.mimic.vpn.core.wdtt.WdttErrorMessages
+import app.mimic.vpn.core.wdtt.WdttLaunchConfig
+import app.mimic.vpn.core.csqtt.CsqttAdapter
+import app.mimic.vpn.core.csqtt.CsqttConfig
+import app.mimic.vpn.core.csqtt.CsqttCoreConfig
+import app.mimic.vpn.core.csqtt.CsqttErrorMessages
+import app.mimic.vpn.core.csqtt.CsqttLink
+import app.mimic.vpn.core.soar.SoarAdapter
+import app.mimic.vpn.core.soar.SoarConfig
+import app.mimic.vpn.core.soar.SoarErrorMessages
+import app.mimic.vpn.core.soar.SoarLink
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsAdapter
 import app.mimic.vpn.core.tots.TotsDefaults
@@ -31,6 +45,7 @@ import app.mimic.vpn.core.tots.TotsVariant
 import app.mimic.vpn.core.tots.max.MaxTurnBridge
 import app.mimic.vpn.core.tots.wb.WbSessionException
 import java.io.IOException
+import java.util.UUID
 
 /**
  * Точка расширения для подключения нативных клиентов протоколов.
@@ -49,7 +64,10 @@ object TransportFactory {
         Protocol.TOTS_VB_CHAT,
         Protocol.TOTS_VK_WORKSPACE_MAX,
         Protocol.MRTT,
-        Protocol.QWDTT -> true
+        Protocol.QWDTT,
+        Protocol.WDTT,
+        Protocol.CSQTT,
+        Protocol.SOAR -> true
         else -> false
     }
 
@@ -242,6 +260,10 @@ object TransportFactory {
             QwdttCoreConfig.build(
                 config = configModel,
                 deviceId = "", // device_id подставляется ядром из окружения
+                socksPort = BridgePorts.socks(),
+                udpPort = BridgePorts.udp(),
+                socksUser = BridgePorts.user(),
+                socksPassword = BridgePorts.password(),
             )
         } catch (e: IllegalStateException) {
             throw IOException(e.message ?: QwdttErrorMessages.PROFILE_CORRUPT, e)
@@ -254,4 +276,143 @@ object TransportFactory {
             tunConfig = TunConfig.mrtt(),
         )
     }
+
+    /**
+     * Транспорт WDTT Plus: разбирает профиль, собирает argv + START_CONFIG
+     * и возвращает адаптер SOCKS-моста (TUN обслуживает SocksTunBridge).
+     */
+    fun createWdtt(
+        context: Context,
+        config: String?,
+        logs: LogRepository,
+        tunProvider: TunProvider,
+    ): Transport {
+        val raw = config?.trim().orEmpty()
+        if (raw.isEmpty()) throw IOException(WdttErrorMessages.NO_PROFILE)
+        val configModel = try {
+            val obj = org.json.JSONObject(raw)
+            WdttConfig.fromJson(obj)
+        } catch (e: org.json.JSONException) {
+            throw IOException(WdttErrorMessages.PROFILE_CORRUPT, e)
+        } ?: throw IOException(WdttErrorMessages.PROFILE_CORRUPT)
+        val socksUser = BridgePorts.user()
+        val socksPassword = BridgePorts.password()
+        val launchConfig = try {
+            val wdttConfig = configModel.copy(
+                socksPort = BridgePorts.socks(),
+                udpPort = BridgePorts.udp(),
+                socksUser = socksUser,
+                socksPassword = socksPassword,
+            )
+            WdttLaunchConfig.build(
+                config = wdttConfig,
+                deviceId = "",
+                deviceInfo = WdttDeviceInfo.build(context),
+            )
+        } catch (e: IllegalStateException) {
+            throw IOException(e.message ?: WdttErrorMessages.PROFILE_CORRUPT, e)
+        }
+        return WdttAdapter(
+            context = context,
+            launchConfig = launchConfig,
+            socksUser = socksUser,
+            socksPassword = socksPassword,
+            logs = logs,
+            tunProvider = tunProvider,
+            tunConfig = TunConfig.mrtt(),
+        )
+    }
+
+    /**
+     * Транспорт CSQTT: `-csqtt-config config.json` (мост), Rust-бэкенд
+     * выбирается по protocol_variant, TUN обслуживает SocksTunBridge.
+     */
+    fun createCsqtt(
+        context: Context,
+        config: String?,
+        logs: LogRepository,
+        tunProvider: TunProvider,
+    ): Transport {
+        val raw = config?.trim().orEmpty()
+        if (raw.isEmpty()) throw IOException(CsqttErrorMessages.NO_PROFILE)
+        val configModel = if (CsqttLink.isLink(raw)) {
+            val fields = CsqttLink.importLink(raw)
+                ?: throw IOException(CsqttErrorMessages.LINK_INVALID)
+            CsqttConfig.fromJson(fields.toJsonObject())
+                ?: throw IOException(CsqttErrorMessages.PROFILE_CORRUPT)
+        } else {
+            try {
+                val obj = org.json.JSONObject(raw)
+                CsqttConfig.fromJson(obj)
+            } catch (e: org.json.JSONException) {
+                throw IOException(CsqttErrorMessages.PROFILE_CORRUPT, e)
+            } ?: throw IOException(CsqttErrorMessages.PROFILE_CORRUPT)
+        }
+        val coreConfig = try {
+            CsqttCoreConfig.build(
+                config = configModel,
+                socksPort = BridgePorts.socks(),
+                udpPort = BridgePorts.udp(),
+                socksUser = BridgePorts.user(),
+                socksPassword = BridgePorts.password(),
+            )
+        } catch (e: IllegalStateException) {
+            throw IOException(e.message ?: CsqttErrorMessages.PROFILE_CORRUPT, e)
+        }
+        return CsqttAdapter(
+            context = context,
+            coreConfig = coreConfig,
+            logs = logs,
+            tunProvider = tunProvider,
+            tunConfig = TunConfig.mrtt(),
+        )
+    }
+
+    /**
+     * Транспорт Soar: `libsoar.so --rawline-config <файл>`, локальный SOCKS5
+     * из конфига, TUN обслуживает SocksTunBridge.
+     */
+    fun createSoar(
+        context: Context,
+        config: String?,
+        logs: LogRepository,
+        tunProvider: TunProvider,
+    ): Transport {
+        val raw = config?.trim().orEmpty()
+        if (raw.isEmpty()) throw IOException(SoarErrorMessages.PROFILE_NOT_FOUND)
+        val configModel = if (SoarLink.isLink(raw)) {
+            SoarLink.importLink(raw)
+                ?: throw IOException(SoarErrorMessages.LINK_INVALID)
+        } else {
+            try {
+                val obj = org.json.JSONObject(raw)
+                SoarConfig.fromJson(obj)
+            } catch (e: org.json.JSONException) {
+                throw IOException(SoarErrorMessages.PROFILE_CORRUPT, e)
+            } ?: throw IOException(SoarErrorMessages.PROFILE_CORRUPT)
+        }
+        val error = configModel.validationError()
+        if (error != null) throw IOException(error)
+        return SoarAdapter(
+            context = context,
+            config = configModel,
+            socksPort = BridgePorts.socks(),
+            socksUser = BridgePorts.user(),
+            socksPassword = BridgePorts.password(),
+            logs = logs,
+            tunProvider = tunProvider,
+            tunConfig = TunConfig.mrtt(),
+        )
+    }
+}
+
+/** Эфемерные локальные порты и креды SOCKS-моста (как CarrierBridgeCredentials). */
+internal object BridgePorts {
+    fun socks(): Int = freePort()
+    fun udp(): Int = freePort()
+    fun user(): String = UUID.randomUUID().toString()
+    fun password(): String = UUID.randomUUID().toString()
+
+    private fun freePort(): Int =
+        java.net.ServerSocket(0).use { it.localPort }
 }
