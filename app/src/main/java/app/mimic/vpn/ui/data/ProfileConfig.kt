@@ -37,6 +37,17 @@ object ProfileConfig {
         if (raw.startsWith("{")) {
             runCatching {
                 val obj = JSONObject(raw)
+                if (obj.has("v") && obj.has("provider")) {
+                    val port = obj.optString(KEY_PORT).ifBlank {
+                        obj.optInt("peerPort", 0).takeIf { it > 0 }?.toString().orEmpty()
+                    }
+                    return ProfileDetails(
+                        host = obj.optString(KEY_HOST),
+                        port = port,
+                        note = providerLabel(obj.optString("provider")),
+                        secret = "",
+                    )
+                }
                 return ProfileDetails(
                     host = obj.optString(KEY_HOST),
                     port = obj.optString(KEY_PORT),
@@ -57,6 +68,12 @@ object ProfileConfig {
             }
         }
         return ProfileDetails(host = raw, port = "", note = "", secret = "")
+    }
+
+    private fun providerLabel(wire: String): String = when (wire) {
+        "vk_workspace" -> "VK Workspace"
+        "vk_calls" -> "VK Звонки"
+        else -> ""
     }
 
     private const val KEY_HOST = "host"

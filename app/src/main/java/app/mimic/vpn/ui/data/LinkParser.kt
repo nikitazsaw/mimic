@@ -1,18 +1,27 @@
 package app.mimic.vpn.ui.data
 
-import androidx.core.net.toUri
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.rovs.RovsLink
+import app.mimic.vpn.core.rovs.RovsLinkParser
+import java.net.URLDecoder
 
 data class ParsedLink(
     val protocol: Protocol,
     val name: String?,
     val host: String,
     val port: String,
+    val rovs: RovsLink? = null,
 )
 
+sealed interface LinkParseResult {
+    data class Valid(val parsed: ParsedLink) : LinkParseResult
+    data class Invalid(val message: String?) : LinkParseResult
+}
+
 /**
- * Простой разбор ссылок профиля для UI-потока «Ссылка».
- * Позже его можно заменить на общий роутер парсеров протоколов из core/data.
+ * Разбор ссылок профиля для UI-потока «Ссылка». Ссылки `rovs://` проходят
+ * строгий разбор ядра [RovsLinkParser] (включая расшифровку payload и
+ * русские сообщения об ошибках), остальные схемы разбираются упрощённо.
  */
 object LinkParser {
 
@@ -31,12 +40,18 @@ object LinkParser {
         "mimic" to Protocol.WDTT,
     )
 
-    fun parse(raw: String?): ParsedLink? {
+    fun parse(raw: String?): ParsedLink? = when (val result = parseDetailed(raw)) {
+        is LinkParseResult.Valid -> result.parsed
+        is LinkParseResult.Invalid -> null
+    }
+
+    fun parseDetailed(raw: String?): LinkParseResult {
         val text = raw?.trim().orEmpty()
-        if (text.length < MIN_LENGTH) return null
-        val match = schemeRegex.matchEntire(text) ?: return null
+        if (text.length < MIN_LENGTH) return LinkParseResult.Invalid(null)
+        val match = schemeRegex.matchEntire(text) ?: return LinkParseResult.Invalid(null)
         val scheme = match.groupValues[1].lowercase()
-        val protocol = linkSchemes[scheme] ?: return null
+        val protocol = linkSchemes[scheme] ?: return LinkParseResult.Invalid(null)
+        if (protocol == Protocol.ROVS) return parseRovs(text)
         val rest = match.groupValues[2]
 
         var name: String? = null
@@ -45,12 +60,12 @@ object LinkParser {
 
         val queryIndex = rest.indexOf('?')
         if (queryIndex >= 0) {
-            val uri = runCatching { text.toUri() }.getOrNull()
-            name = uri?.getQueryParameter("name") ?: uri?.getQueryParameter("title")
-            val hostParam = uri?.getQueryParameter("host")
-            val serverParam = uri?.getQueryParameter("server")
-            val peerParam = uri?.getQueryParameter("peer")
-            val portParam = uri?.getQueryParameter("port")
+            val params = queryParams(text)
+            name = params?.get("name") ?: params?.get("title")
+            val hostParam = params?.get("host")
+            val serverParam = params?.get("server")
+            val peerParam = params?.get("peer")
+            val portParam = params?.get("port")
             listOfNotNull(hostParam, serverParam, peerParam).forEach { candidate ->
                 val value = candidate.trim()
                 if (value.isEmpty()) return@forEach
@@ -81,13 +96,55 @@ object LinkParser {
             port = if (number != null && number in 1..65535) number.toString() else ""
         }
 
-        return ParsedLink(
-            protocol = protocol,
-            name = name?.trim()?.takeIf { it.isNotEmpty() },
-            host = host.trim(),
-            port = port,
+        return LinkParseResult.Valid(
+            ParsedLink(
+                protocol = protocol,
+                name = name?.trim()?.takeIf { it.isNotEmpty() },
+                host = host.trim(),
+                port = port,
+            ),
         )
     }
+
+    private fun parseRovs(text: String): LinkParseResult {
+        val link = RovsLinkParser.parse(text).getOrElse { error ->
+            return LinkParseResult.Invalid(error.message?.takeIf { it.isNotBlank() })
+        }
+        val params = queryParams(text)
+        val name = params?.get("name") ?: params?.get("title")
+        return LinkParseResult.Valid(
+            ParsedLink(
+                protocol = Protocol.ROVS,
+                name = name?.trim()?.takeIf { it.isNotEmpty() },
+                host = link.host,
+                port = link.peerPort.toString(),
+                rovs = link,
+            ),
+        )
+    }
+
+    private fun queryParams(text: String): Map<String, String>? {
+        val queryStart = text.indexOf('?')
+        if (queryStart < 0) return null
+        val raw = text.substring(queryStart + 1)
+            .substringBefore('#')
+            .replace("&amp;", "&")
+        if (raw.isEmpty()) return null
+        val result = linkedMapOf<String, String>()
+        for (part in raw.split('&', ';')) {
+            if (part.isEmpty()) continue
+            val separator = part.indexOf('=')
+            if (separator <= 0) continue
+            val key = decodeComponent(part.substring(0, separator)) ?: continue
+            val value = decodeComponent(part.substring(separator + 1)) ?: continue
+            if (key.isNotBlank() && !result.containsKey(key)) result[key] = value
+        }
+        return result.ifEmpty { null }
+    }
+
+    private fun decodeComponent(value: String): String? = runCatching {
+        URLDecoder.decode(value, Charsets.UTF_8.name())
+    }.getOrNull()
 
     private fun splitHostPort(value: String): Pair<String, String> {
         var v = value.trim()

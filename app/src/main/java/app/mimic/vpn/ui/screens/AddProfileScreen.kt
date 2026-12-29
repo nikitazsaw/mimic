@@ -87,6 +87,7 @@ import app.mimic.vpn.ui.components.SegmentVariant
 import app.mimic.vpn.ui.components.Spinner
 import app.mimic.vpn.ui.components.rememberPressScale
 import app.mimic.vpn.ui.components.rememberReducedMotion
+import app.mimic.vpn.ui.data.RovsFormState
 import app.mimic.vpn.ui.model.ui
 import app.mimic.vpn.ui.theme.MimicText
 import app.mimic.vpn.ui.theme.mimicColors
@@ -106,6 +107,7 @@ fun AddProfileScreen(
     onPortChange: (String) -> Unit,
     onSecretChange: (String) -> Unit,
     onToggleSecret: () -> Unit,
+    onRovsChange: ((RovsFormState) -> RovsFormState) -> Unit,
     onOpenProtocolSheet: () -> Unit,
     onSubmitManual: () -> Unit,
 ) {
@@ -182,6 +184,7 @@ fun AddProfileScreen(
                 onPortChange = onPortChange,
                 onSecretChange = onSecretChange,
                 onToggleSecret = onToggleSecret,
+                onRovsChange = onRovsChange,
                 onOpenProtocolSheet = onOpenProtocolSheet,
                 onSubmitManual = onSubmitManual,
             )
@@ -443,6 +446,7 @@ private fun ManualTab(
     onPortChange: (String) -> Unit,
     onSecretChange: (String) -> Unit,
     onToggleSecret: () -> Unit,
+    onRovsChange: ((RovsFormState) -> RovsFormState) -> Unit,
     onOpenProtocolSheet: () -> Unit,
     onSubmitManual: () -> Unit,
 ) {
@@ -516,7 +520,9 @@ private fun ManualTab(
                 MimicTextField(
                     value = form.port,
                     onValueChange = onPortChange,
-                    placeholder = stringResource(R.string.add_field_port_hint),
+                    placeholder = stringResource(
+                        if (form.protocol == Protocol.ROVS) R.string.add_rovs_port_hint else R.string.add_field_port_hint,
+                    ),
                     isError = errors.containsKey(AddField.PORT),
                     enabled = !form.busy,
                     keyboardOptions = KeyboardOptions(
@@ -529,58 +535,68 @@ private fun ManualTab(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.add_field_secret_label),
-                    style = MimicText.fieldLabel,
-                    color = c.muted,
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = stringResource(R.string.add_field_secret_optional),
-                    style = MimicText.fieldLabel.copy(fontWeight = FontWeight.Normal),
-                    color = c.faint,
+        if (form.protocol == Protocol.ROVS) {
+            RovsFormSection(
+                form = form,
+                onSecretChange = onSecretChange,
+                onToggleSecret = onToggleSecret,
+                onRovsChange = onRovsChange,
+                onSubmit = onSubmitManual,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.add_field_secret_label),
+                        style = MimicText.fieldLabel,
+                        color = c.muted,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(R.string.add_field_secret_optional),
+                        style = MimicText.fieldLabel.copy(fontWeight = FontWeight.Normal),
+                        color = c.faint,
+                    )
+                }
+                MimicTextField(
+                    value = form.secret,
+                    onValueChange = onSecretChange,
+                    placeholder = stringResource(R.string.add_field_secret_hint),
+                    enabled = !form.busy,
+                    singleLine = true,
+                    endPadding = 50.dp,
+                    visualTransformation = if (form.showSecret) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { onSubmitManual() }),
+                    trailingIcon = {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 6.dp),
+                        ) {
+                            MimicIconButton(
+                                icon = if (form.showSecret) MimicIcons.EyeOff else MimicIcons.Eye,
+                                contentDescription = stringResource(
+                                    if (form.showSecret) R.string.add_field_hide_secret else R.string.add_field_show_secret,
+                                ),
+                                onClick = onToggleSecret,
+                                size = 36.dp,
+                                radius = 11.dp,
+                                tonal = true,
+                                iconSize = 18.dp,
+                                enabled = !form.busy,
+                            )
+                        }
+                    },
                 )
             }
-            MimicTextField(
-                value = form.secret,
-                onValueChange = onSecretChange,
-                placeholder = stringResource(R.string.add_field_secret_hint),
-                enabled = !form.busy,
-                singleLine = true,
-                endPadding = 50.dp,
-                visualTransformation = if (form.showSecret) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { onSubmitManual() }),
-                trailingIcon = {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 6.dp),
-                    ) {
-                        MimicIconButton(
-                            icon = if (form.showSecret) MimicIcons.EyeOff else MimicIcons.Eye,
-                            contentDescription = stringResource(
-                                if (form.showSecret) R.string.add_field_hide_secret else R.string.add_field_show_secret,
-                            ),
-                            onClick = onToggleSecret,
-                            size = 36.dp,
-                            radius = 11.dp,
-                            tonal = true,
-                            iconSize = 18.dp,
-                            enabled = !form.busy,
-                        )
-                    }
-                },
-            )
         }
 
         MimicButton(
@@ -594,7 +610,7 @@ private fun ManualTab(
 }
 
 @Composable
-private fun FieldLabel(text: String, required: Boolean = false) {
+internal fun FieldLabel(text: String, required: Boolean = false) {
     val c = mimicColors()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = text, style = MimicText.fieldLabel, color = c.muted)
@@ -610,7 +626,7 @@ private fun FieldLabel(text: String, required: Boolean = false) {
 }
 
 @Composable
-private fun FieldError(text: String) {
+internal fun FieldError(text: String) {
     val c = mimicColors()
     Row(
         verticalAlignment = Alignment.CenterVertically,

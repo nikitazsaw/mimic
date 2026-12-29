@@ -300,6 +300,7 @@ private fun MimicRootContent(
                         onPortChange = viewModel::setAddPort,
                         onSecretChange = viewModel::setAddSecret,
                         onToggleSecret = viewModel::toggleAddSecretVisible,
+                        onRovsChange = viewModel::updateRovsForm,
                         onOpenProtocolSheet = viewModel::openAddProtocolSheet,
                         onSubmitManual = viewModel::submitManual,
                     )
@@ -430,7 +431,15 @@ private fun ProfileSheetContent(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "${stringResource(info.labelRes)} · ${details.hostLine}",
+                text = buildString {
+                    append(stringResource(info.labelRes))
+                    append(" · ")
+                    append(details.hostLine)
+                    if (details.note.isNotBlank()) {
+                        append(" · ")
+                        append(details.note)
+                    }
+                },
                 style = MimicText.host,
                 color = c.faint,
             )
