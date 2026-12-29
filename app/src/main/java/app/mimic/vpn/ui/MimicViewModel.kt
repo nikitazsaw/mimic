@@ -1,45 +1,119 @@
 package app.mimic.vpn.ui
 
 import android.app.Application
+import android.content.ClipboardManager
+import android.net.TrafficStats
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.mimic.vpn.MimicApplication
 import app.mimic.vpn.R
 import app.mimic.vpn.core.data.AppSettings
+import app.mimic.vpn.core.data.ThemePref
 import app.mimic.vpn.core.log.LogEntry
 import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Profile
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.vpn.MimicVpnService
-import app.mimic.vpn.core.vpn.VpnStatus
 import app.mimic.vpn.core.vpn.VpnStatusStore
+import app.mimic.vpn.ui.data.LinkParser
+import app.mimic.vpn.ui.data.ParsedLink
+import app.mimic.vpn.ui.data.ProfileConfig
+import app.mimic.vpn.ui.data.ProfileDetails
+import app.mimic.vpn.ui.model.HomeState
+import app.mimic.vpn.ui.model.MimicDialog
+import app.mimic.vpn.ui.model.ToastState
+import app.mimic.vpn.ui.model.ui
+import app.mimic.vpn.ui.util.formatLogTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
+
+enum class AddTab { LINK, QR, MANUAL }
+enum class AddField { NAME, HOST, PORT }
+enum class LogFilter { ALL, INFO, WARN, ERROR }
+enum class BusyKind { ADDING, SAVING }
+
+sealed interface MimicEvent {
+    data object NavigateToProfiles : MimicEvent
+}
+
+data class AddFormState(
+    val sessionActive: Boolean = false,
+    val editingId: String? = null,
+    val tab: AddTab = AddTab.LINK,
+    val link: String = "",
+    val linkError: String? = null,
+    val name: String = "",
+    val protocol: Protocol = Protocol.DEFAULT,
+    val host: String = "",
+    val port: String = "",
+    val secret: String = "",
+    val showSecret: Boolean = false,
+    val fieldErrors: Map<AddField, String> = emptyMap(),
+    val busy: Boolean = false,
+    val busyKind: BusyKind? = null,
+    val qrScanning: Boolean = false,
+) {
+    val editing: Boolean get() = editingId != null
+}
+
+data class TrafficSnapshot(
+    val rx: Long = 0L,
+    val tx: Long = 0L,
+    val rxSpeed: Long = 0L,
+    val txSpeed: Long = 0L,
+    val pingMs: Int? = null,
+)
 
 data class MimicUiState(
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val connectedProtocol: Protocol? = null,
     val connectedAt: Long? = null,
     val errorMessage: String? = null,
-    val selectedProtocol: Protocol = Protocol.DEFAULT,
     val profiles: List<Profile> = emptyList(),
     val activeProfileId: String? = null,
+    val defaultProtocol: Protocol = Protocol.DEFAULT,
     val logs: List<LogEntry> = emptyList(),
     val settings: AppSettings = AppSettings(),
+    val addForm: AddFormState = AddFormState(),
+    val profileQuery: String = "",
+    val sheetProfileId: String? = null,
+    val dialog: MimicDialog? = null,
+    val addProtocolSheetOpen: Boolean = false,
+    val logFilter: LogFilter = LogFilter.ALL,
+    val logAutoScroll: Boolean = true,
+    val toast: ToastState? = null,
+    val stats: TrafficSnapshot = TrafficSnapshot(),
 ) {
     val activeProfile: Profile?
-        get() = profiles.firstOrNull { it.id == activeProfileId }
+        get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
+
+    val homeState: HomeState
+        get() = when {
+            profiles.isEmpty() -> HomeState.EMPTY
+            connectionState == ConnectionState.Connecting -> HomeState.CONNECTING
+            connectionState == ConnectionState.Connected -> HomeState.CONNECTED
+            connectionState == ConnectionState.Error -> HomeState.ERROR
+            else -> HomeState.IDLE
+        }
 
     val displayProtocol: Protocol
-        get() = when (connectionState) {
-            ConnectionState.Connecting, ConnectionState.Connected -> connectedProtocol ?: selectedProtocol
-            else -> selectedProtocol
-        }
+        get() = activeProfile?.protocol ?: defaultProtocol
 }
 
 class MimicViewModel(application: Application) : AndroidViewModel(application) {
@@ -50,34 +124,70 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
     private val profileStore = container.profiles
     private val settingsStore = container.settings
 
-    private val selectedProtocol = MutableStateFlow(settingsStore.selectedProtocol())
     private val profiles = MutableStateFlow(profileStore.load())
-    private val activeProfileId = MutableStateFlow(
-        settingsStore.activeProfileId()?.takeIf { id -> profiles.value.any { it.id == id } },
-    )
+    private val activeProfileId = MutableStateFlow(resolveInitialActive())
+    private val defaultProtocol = MutableStateFlow(settingsStore.defaultProtocol())
     private val settings = MutableStateFlow(settingsStore.loadSettings())
+    private val local = MutableStateFlow(LocalState())
+    private val stats = MutableStateFlow(TrafficSnapshot())
+    private val _events = MutableSharedFlow<MimicEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<MimicEvent> = _events.asSharedFlow()
+
+    private var toastCounter = 0L
+    private var addJob: Job? = null
+    private var qrJob: Job? = null
+    private var toastJob: Job? = null
+    private var statsJob: Job? = null
+
+    init {
+        ensureActiveProfile()
+        viewModelScope.launch {
+            VpnStatusStore.status.collect { status ->
+                if (status.state == ConnectionState.Connected) {
+                    startStatsTicker()
+                } else {
+                    stopStatsTicker()
+                }
+            }
+        }
+    }
 
     private val coreState = combine(
         VpnStatusStore.status,
-        selectedProtocol,
         profiles,
         activeProfileId,
+        defaultProtocol,
         settings,
-    ) { status, protocol, profileList, activeId, appSettings ->
-        MimicUiState(
-            connectionState = status.state,
-            connectedProtocol = status.protocol,
-            connectedAt = status.connectedAt,
-            errorMessage = status.error,
-            selectedProtocol = protocol,
-            profiles = profileList,
-            activeProfileId = activeId,
-            settings = appSettings,
-        )
+    ) { status, profileList, activeId, defaultProto, appSettings ->
+        CoreState(status.state, status.protocol, status.connectedAt, status.error, profileList, activeId, defaultProto, appSettings)
     }
 
-    val uiState: StateFlow<MimicUiState> = combine(coreState, logs.entries) { state, entries ->
-        state.copy(logs = entries)
+    private val localState = combine(local, logs.entries, stats) { l, entries, traffic ->
+        LocalCombined(l, entries, traffic)
+    }
+
+    val uiState: StateFlow<MimicUiState> = combine(coreState, localState) { core, extra ->
+        val l = extra.local
+        MimicUiState(
+            connectionState = core.connectionState,
+            connectedProtocol = core.connectedProtocol,
+            connectedAt = core.connectedAt,
+            errorMessage = core.errorMessage,
+            profiles = core.profiles,
+            activeProfileId = core.activeProfileId,
+            defaultProtocol = core.defaultProtocol,
+            logs = extra.entries,
+            settings = core.settings,
+            addForm = l.addForm,
+            profileQuery = l.profileQuery,
+            sheetProfileId = l.sheetProfileId,
+            dialog = l.dialog,
+            addProtocolSheetOpen = l.addProtocolSheetOpen,
+            logFilter = l.logFilter,
+            logAutoScroll = l.logAutoScroll,
+            toast = l.toast,
+            stats = extra.stats,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -87,74 +197,391 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
     fun connect() {
         val state = VpnStatusStore.status.value.state
         if (state == ConnectionState.Connecting || state == ConnectionState.Connected) return
-        val protocol = selectedProtocol.value
-        logs.log(TAG, "Запрошено подключение: ${app.getString(protocol.titleRes)}")
-        MimicVpnService.start(app, protocol)
+        val profile = activeProfile() ?: return
+        logs.log(
+            "vpn",
+            app.getString(R.string.log_connect_requested, profile.name, label(profile.protocol)),
+        )
+        MimicVpnService.start(app, profile.protocol)
     }
 
     fun disconnect() {
-        if (VpnStatusStore.status.value.state == ConnectionState.Disconnected) return
-        logs.log(TAG, "Запрошено отключение")
+        val state = VpnStatusStore.status.value.state
+        if (state == ConnectionState.Disconnected) return
+        val wasConnecting = state == ConnectionState.Connecting
+        if (wasConnecting) {
+            logs.log("vpn", app.getString(R.string.log_connect_cancelled), LogLevel.WARN)
+        } else {
+            logs.log("vpn", app.getString(R.string.log_disconnect_requested))
+        }
         MimicVpnService.stop(app)
+        showToast(
+            app.getString(
+                if (wasConnecting) R.string.toast_connection_cancelled else R.string.toast_connection_closed,
+            ),
+        )
     }
 
     fun onVpnConsentDenied() {
         val message = app.getString(R.string.home_error_consent_denied)
-        logs.log(TAG, message, LogLevel.WARN)
-        VpnStatusStore.setError(message, selectedProtocol.value)
+        logs.log("vpn", message, LogLevel.WARN)
+        VpnStatusStore.setError(message, activeProfile()?.protocol ?: defaultProtocol.value)
     }
 
-    fun selectProtocol(protocol: Protocol) {
-        if (selectedProtocol.value == protocol) return
-        selectedProtocol.value = protocol
-        settingsStore.setSelectedProtocol(protocol)
-        logs.log(TAG, "Выбран протокол: ${app.getString(protocol.titleRes)}")
+    fun chooseProtocol(protocol: Protocol, forDefault: Boolean) {
+        if (forDefault) {
+            defaultProtocol.value = protocol
+            settingsStore.setDefaultProtocol(protocol)
+            logs.log("store", app.getString(R.string.log_default_protocol_set, label(protocol)))
+            showToast(app.getString(R.string.toast_default_protocol, label(protocol)))
+            return
+        }
+        val profile = activeProfile() ?: return
+        val changed = profile.protocol != protocol
+        if (changed) {
+            val updated = profiles.value.map { item ->
+                if (item.id == profile.id) item.copy(protocol = protocol) else item
+            }
+            profiles.value = updated
+            profileStore.save(updated)
+            val connection = VpnStatusStore.status.value.state
+            if (connection == ConnectionState.Connecting || connection == ConnectionState.Connected) {
+                MimicVpnService.stop(app)
+                logs.log(
+                    "vpn",
+                    app.getString(R.string.log_protocol_changed_warn, label(protocol)),
+                    LogLevel.WARN,
+                )
+            }
+            logs.log(
+                "store",
+                app.getString(
+                    R.string.log_profile_protocol_set,
+                    profile.name,
+                    label(protocol),
+                    app.getString(protocol.ui().descRes).lowercase(Locale.getDefault()),
+                ),
+            )
+        }
+        showToast(app.getString(R.string.toast_protocol_changed, label(protocol)))
     }
 
     fun activateProfile(profileId: String) {
         val profile = profiles.value.firstOrNull { it.id == profileId } ?: return
-        activeProfileId.value = profile.id
-        settingsStore.setActiveProfileId(profile.id)
-        if (selectedProtocol.value != profile.protocol) {
-            selectedProtocol.value = profile.protocol
-            settingsStore.setSelectedProtocol(profile.protocol)
+        if (activeProfile()?.id == profileId) return
+        activeProfileId.value = profileId
+        settingsStore.setActiveProfileId(profileId)
+        val connection = VpnStatusStore.status.value.state
+        if (connection != ConnectionState.Disconnected) {
+            MimicVpnService.stop(app)
+            logs.log("vpn", app.getString(R.string.log_active_profile_changed_warn), LogLevel.WARN)
         }
-        logs.log(TAG, "Выбран профиль: ${profile.name} (${app.getString(profile.protocol.titleRes)})")
-    }
-
-    fun addProfile(name: String, protocol: Protocol, config: String) {
-        val existing = profiles.value
-        val cleanName = name.trim().ifBlank {
-            app.getString(R.string.profile_default_name, existing.size + 1)
-        }
-        val profile = Profile(
-            id = UUID.randomUUID().toString(),
-            name = cleanName,
-            protocol = protocol,
-            config = config.trim(),
-            createdAt = System.currentTimeMillis(),
+        logs.log(
+            "store",
+            app.getString(R.string.log_active_profile_set, profile.name, label(profile.protocol)),
         )
-        val updated = existing + profile
-        profiles.value = updated
-        profileStore.save(updated)
-        if (activeProfileId.value == null) {
-            activeProfileId.value = profile.id
-            settingsStore.setActiveProfileId(profile.id)
-        }
-        logs.log(TAG, "Добавлен профиль: ${profile.name} (${app.getString(protocol.titleRes)})")
+        showToast(app.getString(R.string.toast_active_profile, profile.name))
     }
 
-    fun deleteProfile(profileId: String) {
+    fun openAddForm(editId: String?) {
+        val existing = local.value.addForm
+        if (existing.sessionActive && existing.editingId == editId) return
+        addJob?.cancel()
+        qrJob?.cancel()
+        val profile = editId?.let { id -> profiles.value.firstOrNull { it.id == id } }
+        if (profile != null) {
+            val details = details(profile)
+            updateLocal {
+                it.copy(
+                    addForm = AddFormState(
+                        sessionActive = true,
+                        editingId = profile.id,
+                        tab = AddTab.MANUAL,
+                        name = profile.name,
+                        protocol = profile.protocol,
+                        host = details.host,
+                        port = details.port,
+                    ),
+                    addProtocolSheetOpen = false,
+                )
+            }
+        } else {
+            updateLocal {
+                it.copy(
+                    addForm = AddFormState(
+                        sessionActive = true,
+                        editingId = null,
+                        tab = AddTab.LINK,
+                        protocol = defaultProtocol.value,
+                    ),
+                    addProtocolSheetOpen = false,
+                )
+            }
+        }
+    }
+
+    fun cancelAdd() {
+        addJob?.cancel()
+        addJob = null
+        qrJob?.cancel()
+        qrJob = null
+        updateLocal { it.copy(addForm = AddFormState(), addProtocolSheetOpen = false) }
+    }
+
+    fun setAddTab(tab: AddTab) {
+        val form = local.value.addForm
+        if (form.busy || form.qrScanning) return
+        updateLocal {
+            it.copy(
+                addForm = it.addForm.copy(
+                    tab = tab,
+                    linkError = null,
+                    fieldErrors = emptyMap(),
+                ),
+            )
+        }
+    }
+
+    fun setAddName(value: String) {
+        updateLocal {
+            it.copy(addForm = it.addForm.copy(name = value, fieldErrors = it.addForm.fieldErrors - AddField.NAME))
+        }
+    }
+
+    fun setAddHost(value: String) {
+        updateLocal {
+            it.copy(addForm = it.addForm.copy(host = value, fieldErrors = it.addForm.fieldErrors - AddField.HOST))
+        }
+    }
+
+    fun setAddPort(value: String) {
+        val digits = value.filter { it.isDigit() }.take(5)
+        updateLocal {
+            it.copy(addForm = it.addForm.copy(port = digits, fieldErrors = it.addForm.fieldErrors - AddField.PORT))
+        }
+    }
+
+    fun setAddSecret(value: String) {
+        updateLocal { it.copy(addForm = it.addForm.copy(secret = value)) }
+    }
+
+    fun toggleAddSecretVisible() {
+        updateLocal { it.copy(addForm = it.addForm.copy(showSecret = !it.addForm.showSecret)) }
+    }
+
+    fun pickAddProtocol(protocol: Protocol) {
+        updateLocal {
+            it.copy(
+                addForm = it.addForm.copy(protocol = protocol),
+                addProtocolSheetOpen = false,
+            )
+        }
+    }
+
+    fun openAddProtocolSheet() {
+        dismissToast()
+        updateLocal { it.copy(addProtocolSheetOpen = true) }
+    }
+
+    fun closeAddProtocolSheet() {
+        updateLocal { it.copy(addProtocolSheetOpen = false) }
+    }
+
+    fun onLinkChange(newValue: String) {
+        val form = local.value.addForm
+        if (form.busy) return
+        val old = form.link
+        if (newValue == old) return
+        updateLocal { it.copy(addForm = it.addForm.copy(link = newValue, linkError = null)) }
+        if (newValue.isBlank()) return
+        val parsed = LinkParser.parse(newValue)
+        if (parsed != null) {
+            addLinkProfile(newValue, parsed)
+            return
+        }
+        val inserted = newValue.length - old.length
+        if (inserted >= 2) {
+            updateLocal {
+                it.copy(addForm = it.addForm.copy(linkError = app.getString(R.string.add_link_error)))
+            }
+        }
+    }
+
+    fun pasteLinkFromClipboard(switchToLink: Boolean = false) {
+        val form = local.value.addForm
+        if (form.busy) return
+        if (switchToLink) {
+            qrJob?.cancel()
+            updateLocal {
+                it.copy(
+                    addForm = it.addForm.copy(
+                        tab = AddTab.LINK,
+                        qrScanning = false,
+                        linkError = null,
+                        fieldErrors = emptyMap(),
+                    ),
+                )
+            }
+        }
+        val text = readClipboard()
+        if (text.isNullOrBlank()) {
+            showToast(app.getString(R.string.toast_clipboard_empty))
+            return
+        }
+        updateLocal { it.copy(addForm = it.addForm.copy(link = text, linkError = null)) }
+        val parsed = LinkParser.parse(text)
+        if (parsed != null) {
+            addLinkProfile(text, parsed)
+        } else {
+            updateLocal {
+                it.copy(addForm = it.addForm.copy(linkError = app.getString(R.string.add_link_error)))
+            }
+        }
+    }
+
+    fun submitLink() {
+        val form = local.value.addForm
+        if (form.busy) return
+        val parsed = LinkParser.parse(form.link)
+        if (parsed == null) {
+            updateLocal {
+                it.copy(addForm = it.addForm.copy(linkError = app.getString(R.string.add_link_error)))
+            }
+            return
+        }
+        updateLocal {
+            it.copy(
+                addForm = it.addForm.copy(
+                    linkError = null,
+                    busy = true,
+                    busyKind = BusyKind.ADDING,
+                ),
+            )
+        }
+        addJob?.cancel()
+        addJob = viewModelScope.launch {
+            delay(ADD_DELAY_MS)
+            addLinkProfile(form.link, parsed)
+        }
+    }
+
+    fun submitManual() {
+        val form = local.value.addForm
+        if (form.busy) return
+        val errors = mutableMapOf<AddField, String>()
+        if (form.name.trim().isEmpty()) {
+            errors[AddField.NAME] = app.getString(R.string.add_err_name)
+        }
+        val host = form.host.trim()
+        if (host.isEmpty()) {
+            errors[AddField.HOST] = app.getString(R.string.add_err_host_empty)
+        } else if (host.any { it.isWhitespace() }) {
+            errors[AddField.HOST] = app.getString(R.string.add_err_host_spaces)
+        }
+        val portText = form.port.trim()
+        val portNumber = portText.toIntOrNull()
+        if (portText.isEmpty()) {
+            errors[AddField.PORT] = app.getString(R.string.add_err_port_empty)
+        } else if (portNumber == null || portNumber !in 1..65535) {
+            errors[AddField.PORT] = app.getString(R.string.add_err_port_range)
+        }
+        if (errors.isNotEmpty()) {
+            updateLocal { it.copy(addForm = it.addForm.copy(fieldErrors = errors)) }
+            return
+        }
+        val editing = form.editingId != null
+        updateLocal {
+            it.copy(
+                addForm = it.addForm.copy(
+                    busy = true,
+                    busyKind = if (editing) BusyKind.SAVING else BusyKind.ADDING,
+                    fieldErrors = emptyMap(),
+                ),
+            )
+        }
+        addJob?.cancel()
+        addJob = viewModelScope.launch {
+            delay(ADD_DELAY_MS)
+            finishManual(form, host, portNumber!!.toString())
+        }
+    }
+
+    fun simulateQrScan() {
+        val form = local.value.addForm
+        if (form.busy || form.qrScanning) return
+        updateLocal { it.copy(addForm = it.addForm.copy(qrScanning = true)) }
+        qrJob?.cancel()
+        qrJob = viewModelScope.launch {
+            delay(QR_DELAY_MS)
+            val name = app.getString(R.string.profile_qr_name)
+            val profile = Profile(
+                id = UUID.randomUUID().toString(),
+                name = name,
+                protocol = Protocol.ROVS,
+                config = ProfileConfig.encode(
+                    host = app.getString(R.string.profile_qr_host),
+                    port = app.getString(R.string.profile_qr_port),
+                    note = app.getString(R.string.profile_qr_note),
+                ),
+                createdAt = System.currentTimeMillis(),
+            )
+            addProfileInternal(profile, app.getString(R.string.toast_profile_added, name))
+        }
+    }
+
+    fun setProfileQuery(value: String) {
+        updateLocal { it.copy(profileQuery = value) }
+    }
+
+    fun clearProfileQuery() {
+        updateLocal { it.copy(profileQuery = "") }
+    }
+
+    fun openProfileSheet(profileId: String) {
+        dismissToast()
+        updateLocal { it.copy(sheetProfileId = profileId) }
+    }
+
+    fun closeProfileSheet() {
+        updateLocal { it.copy(sheetProfileId = null) }
+    }
+
+    fun openDeleteDialog(profileId: String) {
+        dismissToast()
+        updateLocal { it.copy(sheetProfileId = null, dialog = MimicDialog.DeleteProfile(profileId)) }
+    }
+
+    fun openResetDialog() {
+        dismissToast()
+        updateLocal { it.copy(dialog = MimicDialog.ResetSettings) }
+    }
+
+    fun closeDialog() {
+        updateLocal { it.copy(dialog = null) }
+    }
+
+    fun confirmDelete() {
+        val dialog = local.value.dialog as? MimicDialog.DeleteProfile ?: return
+        updateLocal { it.copy(dialog = null) }
         val existing = profiles.value
-        val profile = existing.firstOrNull { it.id == profileId } ?: return
-        val updated = existing.filterNot { it.id == profileId }
+        val removed = existing.firstOrNull { it.id == dialog.profileId } ?: return
+        val updated = existing.filterNot { it.id == removed.id }
         profiles.value = updated
         profileStore.save(updated)
-        if (activeProfileId.value == profileId) {
-            activeProfileId.value = null
-            settingsStore.setActiveProfileId(null)
+        val wasActive = activeProfileId.value == removed.id
+        if (wasActive) {
+            val newActive = updated.firstOrNull()?.id
+            activeProfileId.value = newActive
+            settingsStore.setActiveProfileId(newActive)
         }
-        logs.log(TAG, "Удалён профиль: ${profile.name}")
+        if (wasActive || updated.isEmpty()) {
+            val connection = VpnStatusStore.status.value.state
+            if (connection != ConnectionState.Disconnected) {
+                MimicVpnService.stop(app)
+            }
+        }
+        logs.log("store", app.getString(R.string.log_profile_deleted, removed.name), LogLevel.WARN)
+        showToast(app.getString(R.string.toast_profile_deleted))
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
@@ -162,30 +589,279 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         if (updated == settings.value) return
         settings.value = updated
         settingsStore.saveSettings(updated)
-        logs.log(TAG, "Настройки обновлены")
     }
 
-    fun clearLogs() {
-        logs.clear()
+    fun confirmResetSettings() {
+        updateLocal { it.copy(dialog = null) }
+        val defaults = AppSettings()
+        settings.value = defaults
+        settingsStore.saveSettings(defaults)
+        defaultProtocol.value = Protocol.DEFAULT
+        settingsStore.setDefaultProtocol(Protocol.DEFAULT)
+        logs.log("app", app.getString(R.string.settings_reset_log))
+        showToast(app.getString(R.string.toast_settings_reset))
     }
+
+    fun setLogFilter(filter: LogFilter) {
+        updateLocal { it.copy(logFilter = filter) }
+    }
+
+    fun toggleLogAutoScroll() {
+        updateLocal { it.copy(logAutoScroll = !it.logAutoScroll) }
+    }
+
+    fun exportLogs() {
+        val entries = logs.entries.value
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val fileName = "mimic-log-$date.txt"
+        runCatching {
+            val dir = File(app.filesDir, "logs").apply { mkdirs() }
+            val file = File(dir, fileName)
+            val text = entries.joinToString("\n") { entry ->
+                "${formatLogTime(entry.timestamp)} ${entry.level.name} ${entry.tag} ${entry.message}"
+            }
+            file.writeText(text, Charsets.UTF_8)
+        }
+        logs.log("app", app.getString(R.string.logs_exported_log, fileName))
+        showToast(app.getString(R.string.toast_log_exported, fileName))
+    }
+
+    private fun addLinkProfile(raw: String, parsed: ParsedLink) {
+        val protocol = parsed.protocol
+        val name = parsed.name ?: app.getString(R.string.profile_import_name, label(protocol))
+        val profile = Profile(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            protocol = protocol,
+            config = raw.trim(),
+            createdAt = System.currentTimeMillis(),
+        )
+        addProfileInternal(profile, app.getString(R.string.toast_profile_added, name))
+    }
+
+    private fun finishManual(form: AddFormState, host: String, port: String) {
+        val name = form.name.trim()
+        val editingId = form.editingId
+        if (editingId != null) {
+            val existing = profiles.value.firstOrNull { it.id == editingId }
+            if (existing != null) {
+                val oldDetails = details(existing)
+                val newDetails = oldDetails.copy(
+                    host = host,
+                    port = port,
+                    secret = if (form.secret.isNotBlank()) form.secret else oldDetails.secret,
+                )
+                val updatedProfile = existing.copy(
+                    name = name,
+                    protocol = form.protocol,
+                    config = ProfileConfig.encode(newDetails.host, newDetails.port, newDetails.note, newDetails.secret),
+                )
+                val updated = profiles.value.map { if (it.id == editingId) updatedProfile else it }
+                profiles.value = updated
+                profileStore.save(updated)
+                logs.log("store", app.getString(R.string.log_profile_changed, name, label(form.protocol)))
+                updateLocal { it.copy(addForm = AddFormState(), addProtocolSheetOpen = false) }
+                showToast(app.getString(R.string.toast_profile_saved))
+                _events.tryEmit(MimicEvent.NavigateToProfiles)
+                return
+            }
+        }
+        val note = if (form.secret.isNotBlank()) app.getString(R.string.profile_note_has_password) else ""
+        val profile = Profile(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            protocol = form.protocol,
+            config = ProfileConfig.encode(host, port, note, form.secret),
+            createdAt = System.currentTimeMillis(),
+        )
+        addProfileInternal(profile, app.getString(R.string.toast_profile_added, name))
+    }
+
+    private fun addProfileInternal(profile: Profile, toastText: String) {
+        addJob?.cancel()
+        addJob = null
+        qrJob?.cancel()
+        qrJob = null
+        val existing = profiles.value
+        val updated = listOf(profile) + existing
+        profiles.value = updated
+        profileStore.save(updated)
+        if (existing.isEmpty() || activeProfileId.value == null) {
+            activeProfileId.value = profile.id
+            settingsStore.setActiveProfileId(profile.id)
+        }
+        val connection = VpnStatusStore.status.value.state
+        if (connection == ConnectionState.Connecting || connection == ConnectionState.Connected) {
+            MimicVpnService.stop(app)
+        }
+        logs.log(
+            "store",
+            app.getString(R.string.log_profile_added, profile.name, label(profile.protocol)),
+        )
+        updateLocal { it.copy(addForm = AddFormState(), addProtocolSheetOpen = false) }
+        showToast(toastText)
+        _events.tryEmit(MimicEvent.NavigateToProfiles)
+    }
+
+    private fun resolveInitialActive(): String? {
+        val list = profiles.value
+        if (list.isEmpty()) return null
+        val stored = settingsStore.activeProfileId()
+        return if (stored != null && list.any { it.id == stored }) stored else list.first().id
+    }
+
+    private fun ensureActiveProfile() {
+        val list = profiles.value
+        val current = activeProfileId.value
+        if (list.isEmpty()) {
+            if (current != null) {
+                activeProfileId.value = null
+                settingsStore.setActiveProfileId(null)
+            }
+            return
+        }
+        if (current == null || list.none { it.id == current }) {
+            val first = list.first().id
+            activeProfileId.value = first
+            settingsStore.setActiveProfileId(first)
+        }
+    }
+
+    private fun activeProfile(): Profile? =
+        profiles.value.firstOrNull { it.id == activeProfileId.value } ?: profiles.value.firstOrNull()
+
+    private fun details(profile: Profile): ProfileDetails =
+        ProfileConfig.decode(
+            profile,
+            linkNote = app.getString(R.string.profile_link_note),
+            linkHostFallback = app.getString(R.string.profile_link_note),
+        )
+
+    private fun label(protocol: Protocol): String = app.getString(protocol.titleRes)
+
+    private fun updateLocal(transform: (LocalState) -> LocalState) {
+        local.value = transform(local.value)
+    }
+
+    private fun showToast(text: String) {
+        toastCounter += 1
+        val toast = ToastState(toastCounter, text)
+        updateLocal { it.copy(toast = toast) }
+        toastJob?.cancel()
+        toastJob = viewModelScope.launch {
+            delay(TOAST_MS)
+            updateLocal { if (it.toast?.id == toast.id) it.copy(toast = null) else it }
+        }
+    }
+
+    private fun dismissToast() {
+        toastJob?.cancel()
+        updateLocal { it.copy(toast = null) }
+    }
+
+    private fun readClipboard(): String? {
+        val manager = app.getSystemService(ClipboardManager::class.java) ?: return null
+        val clip = manager.primaryClip ?: return null
+        if (clip.itemCount == 0) return null
+        return runCatching { clip.getItemAt(0).coerceToText(app).toString() }.getOrNull()
+    }
+
+    private fun startStatsTicker() {
+        if (statsJob?.isActive == true) return
+        val baseRx = safeTraffic { TrafficStats.getTotalRxBytes() }
+        val baseTx = safeTraffic { TrafficStats.getTotalTxBytes() }
+        var lastRx = baseRx
+        var lastTx = baseTx
+        stats.value = TrafficSnapshot()
+        statsJob = viewModelScope.launch {
+            while (isActive) {
+                delay(1_000L)
+                val totalRx = safeTraffic { TrafficStats.getTotalRxBytes() }
+                val totalTx = safeTraffic { TrafficStats.getTotalTxBytes() }
+                if (totalRx < 0L || totalTx < 0L || baseRx < 0L || baseTx < 0L) continue
+                val rx = (totalRx - baseRx).coerceAtLeast(0L)
+                val tx = (totalTx - baseTx).coerceAtLeast(0L)
+                val rxSpeed = (totalRx - lastRx).coerceAtLeast(0L)
+                val txSpeed = (totalTx - lastTx).coerceAtLeast(0L)
+                lastRx = totalRx
+                lastTx = totalTx
+                stats.value = TrafficSnapshot(
+                    rx = rx,
+                    tx = tx,
+                    rxSpeed = rxSpeed,
+                    txSpeed = txSpeed,
+                    pingMs = null,
+                )
+            }
+        }
+    }
+
+    private fun stopStatsTicker() {
+        statsJob?.cancel()
+        statsJob = null
+        stats.value = TrafficSnapshot()
+    }
+
+    private inline fun safeTraffic(block: () -> Long): Long =
+        runCatching(block).getOrDefault(-1L)
 
     private fun initialState(): MimicUiState {
         val status = VpnStatusStore.status.value
+        val l = local.value
         return MimicUiState(
             connectionState = status.state,
             connectedProtocol = status.protocol,
             connectedAt = status.connectedAt,
             errorMessage = status.error,
-            selectedProtocol = selectedProtocol.value,
             profiles = profiles.value,
             activeProfileId = activeProfileId.value,
+            defaultProtocol = defaultProtocol.value,
             logs = logs.entries.value,
             settings = settings.value,
+            addForm = l.addForm,
+            profileQuery = l.profileQuery,
+            sheetProfileId = l.sheetProfileId,
+            dialog = l.dialog,
+            addProtocolSheetOpen = l.addProtocolSheetOpen,
+            logFilter = l.logFilter,
+            logAutoScroll = l.logAutoScroll,
+            toast = l.toast,
+            stats = stats.value,
         )
     }
 
+    private data class CoreState(
+        val connectionState: ConnectionState,
+        val connectedProtocol: Protocol?,
+        val connectedAt: Long?,
+        val errorMessage: String?,
+        val profiles: List<Profile>,
+        val activeProfileId: String?,
+        val defaultProtocol: Protocol,
+        val settings: AppSettings,
+    )
+
+    private data class LocalState(
+        val addForm: AddFormState = AddFormState(),
+        val profileQuery: String = "",
+        val sheetProfileId: String? = null,
+        val dialog: MimicDialog? = null,
+        val addProtocolSheetOpen: Boolean = false,
+        val logFilter: LogFilter = LogFilter.ALL,
+        val logAutoScroll: Boolean = true,
+        val toast: ToastState? = null,
+    )
+
+    private data class LocalCombined(
+        val local: LocalState,
+        val entries: List<LogEntry>,
+        val stats: TrafficSnapshot,
+    )
+
     private companion object {
-        const val TAG = "UI"
         const val STOP_TIMEOUT_MS = 5_000L
+        const val TOAST_MS = 2_600L
+        const val ADD_DELAY_MS = 750L
+        const val QR_DELAY_MS = 950L
     }
 }

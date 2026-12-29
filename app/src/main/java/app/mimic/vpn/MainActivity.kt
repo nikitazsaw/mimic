@@ -7,7 +7,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import app.mimic.vpn.ui.MimicRoot
 import app.mimic.vpn.ui.MimicViewModel
-import app.mimic.vpn.ui.theme.MimicTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -17,9 +16,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MimicTheme {
-                MimicRoot(viewModel = viewModel)
-            }
+            MimicRoot(viewModel = viewModel)
         }
     }
 }

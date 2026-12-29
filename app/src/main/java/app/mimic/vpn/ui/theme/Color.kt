@@ -1,62 +1,145 @@
 package app.mimic.vpn.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Палитра-заглушка. Финальный визуальный стиль готовится в отдельном
-// дизайн-потоке: для смены темы достаточно поправить Color.kt, Type.kt и Theme.kt.
+@Immutable
+data class MimicPalette(
+    val isDark: Boolean,
+    val bg: Color,
+    val bg1: Color,
+    val surface: Color,
+    val surface2: Color,
+    val surface3: Color,
+    val line: Color,
+    val line2: Color,
+    val text: Color,
+    val muted: Color,
+    val faint: Color,
+    val ghost: Color,
+    val lime: Color,
+    val limePress: Color,
+    val onLime: Color,
+    val limeSoft: Color,
+    val limeSoft2: Color,
+    val limeText: Color,
+    val coral: Color,
+    val coralSoft: Color,
+    val coralText: Color,
+    val amber: Color,
+    val amberSoft: Color,
+    val amberText: Color,
+    val sky: Color,
+    val skySoft: Color,
+    val skyText: Color,
+    val mint: Color,
+    val mintSoft: Color,
+    val mintText: Color,
+    val scrim: Color,
+    val tabBg: Color,
+    val octoIdle: Color,
+    val track: Color,
+    val heroA: Color,
+    val heroB: Color,
+    val glow: Color,
+    val shadow: Color,
+    val toastBg: Color,
+    val toastText: Color,
+    val onCoral: Color = Color(0xFF1B0906),
+    val heroAqua: Color = Color(0xFF7EE0E0),
+)
 
-internal val MimicPrimary = Color(0xFF4F5BD5)
-internal val MimicOnPrimary = Color(0xFFFFFFFF)
-internal val MimicPrimaryContainer = Color(0xFFDFE0FF)
-internal val MimicOnPrimaryContainer = Color(0xFF0F1560)
+val MimicDarkPalette = MimicPalette(
+    isDark = true,
+    bg = Color(0xFF0A100D),
+    bg1 = Color(0xFF101A16),
+    surface = Color(0xFF131C18),
+    surface2 = Color(0xFF1A2621),
+    surface3 = Color(0xFF223029),
+    line = Color(0xFF212E28),
+    line2 = Color(0xFF32443B),
+    text = Color(0xFFF1F5EA),
+    muted = Color(0xFFA3B2A8),
+    faint = Color(0xFF788A80),
+    ghost = Color(0xFF4C5D54),
+    lime = Color(0xFFC9F45B),
+    limePress = Color(0xFFB8E344),
+    onLime = Color(0xFF0E1512),
+    limeSoft = Color(0xFF2A3A21),
+    limeSoft2 = Color(0xFF34491F),
+    limeText = Color(0xFFC9F45B),
+    coral = Color(0xFFFF6B5A),
+    coralSoft = Color(0xFF3B2521),
+    coralText = Color(0xFFFF8B7D),
+    amber = Color(0xFFFFC857),
+    amberSoft = Color(0xFF3A3020),
+    amberText = Color(0xFFFFD27A),
+    sky = Color(0xFF8CC8FF),
+    skySoft = Color(0xFF1D2B37),
+    skyText = Color(0xFF9CCFFF),
+    mint = Color(0xFF7FE3B0),
+    mintSoft = Color(0xFF1B3229),
+    mintText = Color(0xFF7FE3B0),
+    scrim = Color(0xA3030605),
+    tabBg = Color(0xFF0D1512),
+    octoIdle = Color(0xFF7B9085),
+    track = Color(0xFF24322C),
+    heroA = Color(0xFF16221D),
+    heroB = Color(0xFF101915),
+    glow = Color(0x66C9F45B),
+    shadow = Color.Transparent,
+    toastBg = Color(0xFFF1F5EA),
+    toastText = Color(0xFF0E1512),
+)
 
-internal val MimicSecondary = Color(0xFF2F7D74)
-internal val MimicOnSecondary = Color(0xFFFFFFFF)
-internal val MimicSecondaryContainer = Color(0xFFB2EFE5)
-internal val MimicOnSecondaryContainer = Color(0xFF00201C)
+val MimicLightPalette = MimicPalette(
+    isDark = false,
+    bg = Color(0xFFF4F2EA),
+    bg1 = Color(0xFFFCFAF5),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFF1EEE4),
+    surface3 = Color(0xFFE7E3D6),
+    line = Color(0xFFE3DFD3),
+    line2 = Color(0xFFC9C4B6),
+    text = Color(0xFF0E1512),
+    muted = Color(0xFF56655C),
+    faint = Color(0xFF68766E),
+    ghost = Color(0xFFA9B3AC),
+    lime = Color(0xFFC9F45B),
+    limePress = Color(0xFFB8E344),
+    onLime = Color(0xFF0E1512),
+    limeSoft = Color(0xFFEAF5C9),
+    limeSoft2 = Color(0xFFDEF0AE),
+    limeText = Color(0xFF4C7708),
+    coral = Color(0xFFD9483A),
+    coralSoft = Color(0xFFFBE4E0),
+    coralText = Color(0xFFBE382B),
+    amber = Color(0xFF946600),
+    amberSoft = Color(0xFFFBF0D2),
+    amberText = Color(0xFF7E5700),
+    sky = Color(0xFF1F63A8),
+    skySoft = Color(0xFFE3EFFB),
+    skyText = Color(0xFF1B5A9A),
+    mint = Color(0xFF12774F),
+    mintSoft = Color(0xFFE0F3EA),
+    mintText = Color(0xFF12774F),
+    scrim = Color(0x730E1512),
+    tabBg = Color(0xFFFFFFFF),
+    octoIdle = Color(0xFF9AA79E),
+    track = Color(0xFFE3DFD2),
+    heroA = Color(0xFFFFFFFF),
+    heroB = Color(0xFFFAF8F1),
+    glow = Color(0x73A0CD3C),
+    shadow = Color(0x380E1512),
+    toastBg = Color(0xFF0E1512),
+    toastText = Color(0xFFF1F5EA),
+)
 
-internal val MimicTertiary = Color(0xFF7A5AA6)
-internal val MimicOnTertiary = Color(0xFFFFFFFF)
-internal val MimicTertiaryContainer = Color(0xFFEDDCFF)
-internal val MimicOnTertiaryContainer = Color(0xFF2C1153)
+val LocalMimicPalette = staticCompositionLocalOf { MimicDarkPalette }
 
-internal val MimicBackground = Color(0xFFF7F8FC)
-internal val MimicOnBackground = Color(0xFF1A1B22)
-internal val MimicSurface = Color(0xFFF7F8FC)
-internal val MimicOnSurface = Color(0xFF1A1B22)
-internal val MimicSurfaceVariant = Color(0xFFE3E4EF)
-internal val MimicOnSurfaceVariant = Color(0xFF46464F)
-internal val MimicOutline = Color(0xFF767680)
-internal val MimicOutlineVariant = Color(0xFFC7C5D0)
-internal val MimicError = Color(0xFFBA1A1A)
-internal val MimicOnError = Color(0xFFFFFFFF)
-internal val MimicErrorContainer = Color(0xFFFFDAD6)
-internal val MimicOnErrorContainer = Color(0xFF410002)
-
-internal val MimicDarkPrimary = Color(0xFFBEC2FF)
-internal val MimicDarkOnPrimary = Color(0xFF1E2570)
-internal val MimicDarkPrimaryContainer = Color(0xFF363D9A)
-internal val MimicDarkOnPrimaryContainer = Color(0xFFDFE0FF)
-
-internal val MimicDarkSecondary = Color(0xFF96D2C8)
-internal val MimicDarkOnSecondary = Color(0xFF003730)
-internal val MimicDarkSecondaryContainer = Color(0xFF115049)
-internal val MimicDarkOnSecondaryContainer = Color(0xFFB2EFE5)
-
-internal val MimicDarkTertiary = Color(0xFFD3BCF7)
-internal val MimicDarkOnTertiary = Color(0xFF3B2654)
-internal val MimicDarkTertiaryContainer = Color(0xFF523C6C)
-internal val MimicDarkOnTertiaryContainer = Color(0xFFEDDCFF)
-
-internal val MimicDarkBackground = Color(0xFF121318)
-internal val MimicDarkOnBackground = Color(0xFFE3E2E9)
-internal val MimicDarkSurface = Color(0xFF121318)
-internal val MimicDarkOnSurface = Color(0xFFE3E2E9)
-internal val MimicDarkSurfaceVariant = Color(0xFF46464F)
-internal val MimicDarkOnSurfaceVariant = Color(0xFFC7C5D0)
-internal val MimicDarkOutline = Color(0xFF90909A)
-internal val MimicDarkOutlineVariant = Color(0xFF46464F)
-internal val MimicDarkError = Color(0xFFFFB4AB)
-internal val MimicDarkOnError = Color(0xFF690005)
-internal val MimicDarkErrorContainer = Color(0xFF93000A)
-internal val MimicDarkOnErrorContainer = Color(0xFFFFDAD6)
+@Composable
+@ReadOnlyComposable
+fun mimicColors(): MimicPalette = LocalMimicPalette.current

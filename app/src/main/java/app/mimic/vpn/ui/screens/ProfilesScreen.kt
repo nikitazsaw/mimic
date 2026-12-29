@@ -1,380 +1,284 @@
 package app.mimic.vpn.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.mimic.vpn.R
-import app.mimic.vpn.core.model.Profile
-import app.mimic.vpn.core.model.Protocol
-
-private enum class AddProfileMode { LINK, QR, MANUAL }
+import app.mimic.vpn.ui.MimicUiState
+import app.mimic.vpn.ui.components.MimicButton
+import app.mimic.vpn.ui.components.MimicButtonStyle
+import app.mimic.vpn.ui.components.MimicIcons
+import app.mimic.vpn.ui.components.MimicIconButton
+import app.mimic.vpn.ui.components.MimicSearchField
+import app.mimic.vpn.ui.components.OctoCircle
+import app.mimic.vpn.ui.components.ProfileRow
+import app.mimic.vpn.ui.components.boldBody
+import app.mimic.vpn.ui.components.dashedBorder
+import app.mimic.vpn.ui.components.softShadow
+import app.mimic.vpn.ui.data.ProfileConfig
+import app.mimic.vpn.ui.model.ui
+import app.mimic.vpn.ui.theme.MimicText
+import app.mimic.vpn.ui.theme.mimicColors
 
 @Composable
 fun ProfilesScreen(
-    profiles: List<Profile>,
-    activeProfileId: String?,
-    defaultProtocol: Protocol,
+    uiState: MimicUiState,
+    onQueryChange: (String) -> Unit,
+    onClearQuery: () -> Unit,
+    onAddProfile: () -> Unit,
     onActivate: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onAdd: (name: String, protocol: Protocol, config: String) -> Unit,
+    onOpenSheet: (String) -> Unit,
 ) {
-    var addMode by rememberSaveable { mutableStateOf<AddProfileMode?>(null) }
-    var deleteCandidate by remember { mutableStateOf<Profile?>(null) }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = { addMode = AddProfileMode.LINK },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.profiles_add_link), maxLines = 1)
-                }
-                FilledTonalButton(
-                    onClick = { addMode = AddProfileMode.QR },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.profiles_add_qr), maxLines = 1)
-                }
-                FilledTonalButton(
-                    onClick = { addMode = AddProfileMode.MANUAL },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.profiles_add_manual), maxLines = 1)
-                }
-            }
-        }
-
-        if (profiles.isEmpty()) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.profiles_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.profiles_empty_text),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        } else {
-            items(profiles, key = { it.id }) { profile ->
-                ProfileCard(
-                    profile = profile,
-                    active = profile.id == activeProfileId,
-                    onActivate = { onActivate(profile.id) },
-                    onDeleteRequest = { deleteCandidate = profile },
-                )
-            }
-        }
-    }
-
-    addMode?.let { mode ->
-        AddProfileDialog(
-            mode = mode,
-            defaultProtocol = defaultProtocol,
-            onDismiss = { addMode = null },
-            onAdd = { name, protocol, config ->
-                onAdd(name, protocol, config)
-                addMode = null
-            },
-        )
-    }
-
-    deleteCandidate?.let { profile ->
-        AlertDialog(
-            onDismissRequest = { deleteCandidate = null },
-            title = { Text(stringResource(R.string.profiles_delete_title)) },
-            text = { Text(stringResource(R.string.profiles_delete_text, profile.name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDelete(profile.id)
-                        deleteCandidate = null
-                    },
-                ) {
-                    Text(stringResource(R.string.profiles_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ProfileCard(
-    profile: Profile,
-    active: Boolean,
-    onActivate: () -> Unit,
-    onDeleteRequest: () -> Unit,
-) {
-    val borderColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    val containerColor = if (active) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    val c = mimicColors()
+    val query = uiState.profileQuery.trim()
+    val total = uiState.profiles.size
+    val linkNote = stringResource(R.string.profile_link_note)
+    val filtered = if (query.isEmpty()) {
+        uiState.profiles
     } else {
-        MaterialTheme.colorScheme.surface
+        uiState.profiles.filter { profile ->
+            val info = profile.protocol.ui()
+            val details = ProfileConfig.decode(profile, linkNote, linkNote)
+            val haystack = listOf(
+                profile.name,
+                details.host,
+                stringResource(info.labelRes),
+                stringResource(info.tagRes),
+                details.note,
+            ).joinToString(" ").lowercase()
+            haystack.contains(query.lowercase())
+        }
     }
 
-    Card(
-        onClick = onActivate,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(if (active) 2.dp else 1.dp, borderColor),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .padding(bottom = 14.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(selected = active, onClick = onActivate)
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = profile.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (active) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            shape = RoundedCornerShape(50),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.profiles_active),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            Text(
+                text = stringResource(R.string.profiles_title),
+                style = MimicText.h1,
+                color = c.text,
+                modifier = Modifier.weight(1f),
+            )
+            MimicIconButton(
+                icon = MimicIcons.Plus,
+                contentDescription = stringResource(R.string.profiles_add_cd),
+                onClick = onAddProfile,
+                size = 44.dp,
+                radius = 16.dp,
+                lime = true,
+                iconSize = 21.dp,
+            )
+        }
+
+        MimicSearchField(
+            value = uiState.profileQuery,
+            onValueChange = onQueryChange,
+            placeholder = stringResource(R.string.profiles_search_hint),
+            clearContentDescription = stringResource(R.string.profiles_search_clear_cd),
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+
+        if (total == 0) {
+            EmptyProfilesCard(onAddProfile = onAddProfile)
+        } else {
+            val summary: AnnotatedString = if (query.isNotEmpty()) {
+                val foundText = stringResource(R.string.profiles_found, filtered.size, total)
+                val number = filtered.size.toString()
+                buildAnnotatedString {
+                    val index = foundText.indexOf(number)
+                    if (index >= 0) {
+                        withStyle(SpanStyle(color = c.faint)) { append(foundText.substring(0, index)) }
+                        withStyle(SpanStyle(color = c.muted, fontWeight = FontWeight.SemiBold)) {
+                            append(number)
+                        }
+                        withStyle(SpanStyle(color = c.faint)) {
+                            append(foundText.substring(index + number.length))
+                        }
+                    } else {
+                        withStyle(SpanStyle(color = c.faint)) { append(foundText) }
+                    }
+                }
+            } else {
+                val quantity = pluralStringResource(R.plurals.profiles_count, total, total)
+                val prefix = stringResource(R.string.profiles_summary_active, quantity)
+                val activeName = uiState.activeProfile?.name ?: "—"
+                boldBody(prefix, activeName, c.muted, c.faint)
+            }
+            Text(
+                text = summary,
+                style = MimicText.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                color = c.faint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 10.dp),
+            )
+
+            if (filtered.isEmpty()) {
+                EmptySearchCard(query = query, onReset = onClearQuery)
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    filtered.forEach { profile ->
+                        key(profile.id) {
+                            ProfileRow(
+                                profile = profile,
+                                active = profile.id == uiState.activeProfile?.id,
+                                onActivate = { onActivate(profile.id) },
+                                onMore = { onOpenSheet(profile.id) },
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(profile.protocol.titleRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (profile.config.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = profile.config,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            IconButton(onClick = onDeleteRequest) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = stringResource(R.string.profiles_delete),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun AddProfileDialog(
-    mode: AddProfileMode,
-    defaultProtocol: Protocol,
-    onDismiss: () -> Unit,
-    onAdd: (name: String, protocol: Protocol, config: String) -> Unit,
-) {
-    if (mode == AddProfileMode.QR) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.profiles_dialog_qr_title)) },
-            text = { Text(stringResource(R.string.profiles_dialog_qr_text)) },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_ok))
-                }
-            },
+private fun EmptyProfilesCard(onAddProfile: () -> Unit) {
+    val c = mimicColors()
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp)
+            .softShadow(c, shape, 12.dp)
+            .clip(shape)
+            .background(c.surface)
+            .dashedBorder(c.line2, 1.dp, shape)
+            .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        OctoCircle(
+            size = 96.dp,
+            background = c.surface2,
+            markColor = c.octoIdle,
+            eyeColor = c.surface2,
+            border = c.line,
+            markFraction = 0.58f,
         )
-        return
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.profiles_empty_title),
+            style = MimicText.emptyTitle,
+            color = c.text,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.profiles_empty_text),
+            style = MimicText.bodyMedium,
+            color = c.muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 250.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        MimicButton(
+            text = stringResource(R.string.home_add_profile),
+            onClick = onAddProfile,
+            style = MimicButtonStyle.Lime,
+            leadingIcon = MimicIcons.Plus,
+            leadingIconSize = 18.dp,
+        )
     }
-
-    var name by remember { mutableStateOf("") }
-    var config by remember { mutableStateOf("") }
-    var protocol by remember { mutableStateOf(defaultProtocol) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (mode == AddProfileMode.LINK) {
-                        R.string.profiles_dialog_link_title
-                    } else {
-                        R.string.profiles_dialog_manual_title
-                    },
-                ),
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.profiles_dialog_name_label)) },
-                    placeholder = { Text(stringResource(R.string.profiles_dialog_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (mode == AddProfileMode.MANUAL) {
-                    Text(
-                        text = stringResource(R.string.profiles_dialog_protocol_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ProtocolDropdown(
-                        selected = protocol,
-                        onSelect = { protocol = it },
-                    )
-                }
-                OutlinedTextField(
-                    value = config,
-                    onValueChange = { config = it },
-                    label = {
-                        Text(
-                            stringResource(
-                                if (mode == AddProfileMode.LINK) {
-                                    R.string.profiles_dialog_link_hint
-                                } else {
-                                    R.string.profiles_dialog_config_label
-                                },
-                            ),
-                        )
-                    },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onAdd(name, protocol, config) },
-                enabled = name.isNotBlank() || config.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
 }
 
 @Composable
-private fun ProtocolDropdown(
-    selected: Protocol,
-    onSelect: (Protocol) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth(),
+private fun EmptySearchCard(query: String, onReset: () -> Unit) {
+    val c = mimicColors()
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp)
+            .softShadow(c, shape, 12.dp)
+            .clip(shape)
+            .background(c.surface)
+            .dashedBorder(c.line2, 1.dp, shape)
+            .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .clip(CircleShape)
+                .background(c.surface2),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = stringResource(selected.titleRes),
-                modifier = Modifier.weight(1f),
-            )
             Icon(
-                imageVector = Icons.Filled.ArrowDropDown,
+                imageVector = MimicIcons.Search,
                 contentDescription = null,
+                tint = c.octoIdle,
+                modifier = Modifier.size(34.dp),
             )
         }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            Protocol.entries.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(item.titleRes)) },
-                    onClick = {
-                        onSelect(item)
-                        expanded = false
-                    },
-                )
-            }
-        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.profiles_search_empty_title),
+            style = MimicText.emptyTitle,
+            color = c.text,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.profiles_search_empty_text, query),
+            style = MimicText.bodyMedium,
+            color = c.muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 250.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        MimicButton(
+            text = stringResource(R.string.profiles_reset_search),
+            onClick = onReset,
+            style = MimicButtonStyle.Soft,
+        )
     }
 }
