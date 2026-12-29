@@ -1,5 +1,9 @@
 package app.mimic.vpn.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +28,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +64,9 @@ import app.mimic.vpn.ui.model.tintColor
 import app.mimic.vpn.ui.model.ui
 import app.mimic.vpn.ui.theme.MimicText
 import app.mimic.vpn.ui.theme.mimicColors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -65,12 +75,38 @@ fun SettingsScreen(
     onOpenDefaultProtocol: () -> Unit,
     onOpenLogs: () -> Unit,
     onResetSettings: () -> Unit,
+    onExportBackup: (Uri, String) -> Unit,
+    onImportBackup: (Uri, String) -> Unit,
 ) {
     val c = mimicColors()
     val settings = uiState.settings
     val defaultInfo = uiState.defaultProtocol.ui()
     val version = BuildConfig.VERSION_NAME
 
+    var backupMode by remember { mutableStateOf<BackupSheetMode?>(null) }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
+    val backupFileName = remember {
+        "mimic-backup-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.json"
+    }
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val password = pendingExportPassword
+        pendingExportPassword = null
+        if (uri != null && password != null) onExportBackup(uri, password)
+    }
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            importUri = uri
+            backupMode = BackupSheetMode.IMPORT
+        }
+    }
+    BackHandler(enabled = backupMode != null) { backupMode = null }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -92,6 +128,14 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_auto_connect_sub),
                 checked = settings.autoConnect,
                 onCheckedChange = { value -> onSettingsChange { it.copy(autoConnect = value) } },
+            )
+            SettingsSwitchRow(
+                icon = MimicIcons.Octopus,
+                title = stringResource(R.string.settings_boot_autostart_title),
+                subtitle = stringResource(R.string.settings_boot_autostart_sub),
+                checked = settings.bootAutostart,
+                onCheckedChange = { value -> onSettingsChange { it.copy(bootAutostart = value) } },
+                divider = true,
             )
             SettingsSwitchRow(
                 icon = MimicIcons.Refresh,
@@ -246,6 +290,22 @@ fun SettingsScreen(
             )
         }
 
+        SettingsGroup(title = stringResource(R.string.settings_group_backup)) {
+            SettingsLinkRow(
+                icon = MimicIcons.Download,
+                title = stringResource(R.string.settings_backup_export_title),
+                subtitle = stringResource(R.string.settings_backup_export_sub),
+                onClick = { backupMode = BackupSheetMode.EXPORT },
+            )
+            SettingsLinkRow(
+                icon = MimicIcons.Refresh,
+                title = stringResource(R.string.settings_backup_import_title),
+                subtitle = stringResource(R.string.settings_backup_import_sub),
+                onClick = { openBackupLauncher.launch(arrayOf("*/*")) },
+                divider = true,
+            )
+        }
+
         SettingsGroup(title = stringResource(R.string.settings_group_about)) {
             Row(
                 modifier = Modifier
@@ -304,6 +364,29 @@ fun SettingsScreen(
                 color = c.faint,
             )
         }
+    }
+    BackupPasswordSheet(
+        mode = backupMode,
+        onDismiss = { backupMode = null },
+        onConfirm = { password ->
+            when (backupMode) {
+                BackupSheetMode.EXPORT -> {
+                    backupMode = null
+                    pendingExportPassword = password
+                    createBackupLauncher.launch(backupFileName)
+                }
+
+                BackupSheetMode.IMPORT -> {
+                    val uri = importUri
+                    backupMode = null
+                    importUri = null
+                    if (uri != null) onImportBackup(uri, password)
+                }
+
+                null -> Unit
+            }
+        },
+    )
     }
 }
 

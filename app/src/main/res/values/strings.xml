@@ -48,7 +48,7 @@
     <string name="home_orb_disabled">Подключение недоступно</string>
     <string name="home_add_profile">Добавить профиль</string>
     <string name="home_empty_note_title">Три способа добавить профиль:</string>
-    <string name="home_empty_note_body"> по ссылке из Telegram-бота или письма, по QR-коду с экрана другого устройства или вручную — сервер, порт и протокол.</string>
+    <string name="home_empty_note_body">" по ссылке из Telegram-бота или письма, по QR-коду с экрана другого устройства или вручную — сервер, порт и протокол."</string>
     <string name="home_mini_protocol">Протокол</string>
     <string name="home_mini_profile">Профиль</string>
     <string name="home_stats_received">Принято</string>
@@ -85,7 +85,7 @@
     <string name="protocol_picker_h2">Под что замаскировать соединение?</string>
     <string name="protocol_picker_sub">Mimic спрячет ваш трафик внутри обычного обмена данными. Протокол можно сменить в любой момент.</string>
     <string name="protocol_picker_tip_lead">Если сеть блокирует звонки</string>
-    <string name="protocol_picker_tip_body"> — попробуйте Soar: он несёт трафик через DNS-запросы. А Jorey маскируется под обычный HTTPS / WSS.</string>
+    <string name="protocol_picker_tip_body">" — попробуйте Soar: он несёт трафик через DNS-запросы. А Jorey маскируется под обычный HTTPS / WSS."</string>
 
     <string name="protocol_meta_wdtt_tag">VK TURN · DTLS</string>
     <string name="protocol_meta_wdtt_desc">Под видом звонка VK</string>
@@ -120,11 +120,12 @@
     <string name="profiles_add_cd">Добавить профиль</string>
     <string name="profiles_search_hint">Поиск по имени или серверу</string>
     <string name="profiles_search_clear_cd">Очистить поиск</string>
-    <string name="profiles_summary_active">%1$s · активный: </string>
+    <string name="profiles_summary_active">"%1$s · активный: "</string>
     <plurals name="profiles_count">
         <item quantity="one">%d профиль</item>
         <item quantity="few">%d профиля</item>
         <item quantity="many">%d профилей</item>
+        <item quantity="other">%d профиля</item>
     </plurals>
     <string name="profiles_found">Найдено: %1$d из %2$d</string>
     <string name="profiles_empty_title">Пока нет профилей</string>
@@ -159,9 +160,9 @@
     <string name="add_link_placeholder">Вставьте ссылку профиля</string>
     <string name="add_link_paste_cd">Вставить из буфера</string>
     <string name="add_link_error">Не удалось распознать ссылку. Проверьте формат и попробуйте снова.</string>
-    <string name="add_link_hint_prefix">Mimic распознает протокол сам. Поддерживаются ссылки </string>
+    <string name="add_link_hint_prefix">"Mimic распознает протокол сам. Поддерживаются ссылки "</string>
     <string name="add_link_hint_schemes">wdtt://, qwdtt://, mrtt://, rovs://, soar://, jorey://</string>
-    <string name="add_link_hint_and"> и </string>
+    <string name="add_link_hint_and">" и "</string>
     <string name="add_link_hint_last">mimic://</string>
     <string name="add_link_hint_dot">.</string>
     <string name="add_submit">Добавить профиль</string>
@@ -273,6 +274,13 @@
     <string name="settings_group_about">О приложении</string>
     <string name="settings_auto_connect_title">Автоподключение</string>
     <string name="settings_auto_connect_sub">Подключаться при запуске</string>
+    <string name="settings_boot_autostart_title">Автозапуск при загрузке</string>
+    <string name="settings_boot_autostart_sub">Подключать активный профиль после перезагрузки</string>
+    <string name="settings_group_backup">Резервная копия</string>
+    <string name="settings_backup_export_title">Экспорт профилей</string>
+    <string name="settings_backup_export_sub">Все профили в один файл с паролем</string>
+    <string name="settings_backup_import_title">Импорт профилей</string>
+    <string name="settings_backup_import_sub">Восстановить из файла резервной копии</string>
     <string name="settings_auto_reconnect_title">Автопереподключение</string>
     <string name="settings_auto_reconnect_sub">Переподключаться при обрыве</string>
     <string name="settings_dns_leak_title">Защита от утечек DNS</string>
@@ -317,6 +325,34 @@
     <string name="log_profile_protocol_set">Протокол профиля «%1$s»: %2$s · маска «%3$s»</string>
     <string name="log_default_protocol_set">Протокол по умолчанию: %1$s</string>
 
+    <string name="log_backup_exported">Резервная копия сохранена: профилей %1$d</string>
+    <string name="log_backup_imported">Импортировано профилей из резервной копии: %1$d</string>
+
+    <!-- Резервная копия -->
+    <string name="backup_export_title">Экспорт профилей</string>
+    <string name="backup_import_title">Импорт профилей</string>
+    <string name="backup_export_desc">Файл будет зашифрован выбранным паролем. Без пароля восстановить профили не получится.</string>
+    <string name="backup_import_desc">Введите пароль, которым был зашифрован файл резервной копии.</string>
+    <string name="backup_password_label">Пароль шифрования</string>
+    <string name="backup_password_placeholder">Минимум 6 символов</string>
+    <string name="backup_password_short">Пароль должен быть не короче 6 символов</string>
+    <string name="backup_action_export">Экспортировать</string>
+    <string name="backup_action_import">Импортировать</string>
+    <string name="backup_error_read">Не удалось прочитать файл</string>
+    <string name="backup_error_write">Не удалось сохранить файл</string>
+    <string name="toast_backup_exported">Резервная копия сохранена: профилей %1$d</string>
+    <string name="toast_backup_imported">Импортировано профилей: %1$d</string>
+    <string name="toast_backup_empty">В файле нет профилей</string>
+    <string name="toast_backup_failed">Ошибка резервной копии: %1$s</string>
+
+    <!-- Плитка быстрых настроек -->
+    <string name="tile_label">Mimic</string>
+    <string name="tile_subtitle_idle">Выключено</string>
+    <string name="tile_subtitle_connecting">Подключение…</string>
+    <string name="tile_subtitle_connected">Подключено</string>
+    <string name="tile_toast_no_profile">Добавьте профиль в Mimic</string>
+    <string name="tile_toast_consent_required">Разрешите VPN в Mimic и нажмите плитку ещё раз</string>
+
     <!-- Уведомление -->
     <string name="notification_channel_name">VPN-подключение</string>
     <string name="notification_channel_description">Постоянное уведомление во время работы VPN</string>
@@ -328,6 +364,7 @@
     <string name="notification_action_disconnect">Отключить</string>
 
     <!-- Ошибки -->
+    <string name="error_protocol_not_ready">Протокол «%1$s» ещё не подключён в этой сборке Mimic</string>
     <string name="error_vpn_unknown">Не удалось поднять VPN-туннель</string>
     <string name="error_vpn_establish_null">Система не выдала TUN-интерфейс (нет разрешения VPN?)</string>
     <string name="add_link_error_incomplete">Ссылка неполная: укажите полный адрес сервера с портом или доменом</string>
