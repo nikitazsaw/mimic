@@ -1,0 +1,53 @@
+{
+  "generated": "2026-12-29",
+  "rovs": {
+    "upstream": "https://github.com/Endlad2/RoVS",
+    "releaseTag": "2026.12.24.13.50.49",
+    "commit": "3595de7483463b8bb47e90e4eeca8b8475d6f562",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "installAs": "app/src/main/jniLibs/{abi}/librovs.so",
+    "assets": {
+      "arm64-v8a": {
+        "asset": "libclient-android-arm64-v8a.so",
+        "size": 9495248,
+        "sha256": "bc820183910d4417745e60210fe4a74c0284b158f95d237db4e16dab506cd839",
+        "url": "https://github.com/Endlad2/RoVS/releases/download/2026.12.24.13.50.49/libclient-android-arm64-v8a.so",
+        "elf": {
+          "class": 64,
+          "machine": 183,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      },
+      "armeabi-v7a": {
+        "asset": "libclient-android-armeabi-v7a.so",
+        "size": 6943112,
+        "sha256": "91cffecd2f33d2bfb6b3a4aa0d57fae3abd26ce426461a258ebca7a8a3cef5a8",
+        "url": "https://github.com/Endlad2/RoVS/releases/download/2026.12.24.13.50.49/libclient-android-armeabi-v7a.so",
+        "elf": {
+          "class": 32,
+          "machine": 40,
+          "type": "ET_DYN",
+          "pt_load_align": 4096
+        }
+      },
+      "x86_64": {
+        "asset": "libclient-android-x86_64.so",
+        "size": 11152416,
+        "sha256": "a4b9df601e5cac180038c11b7a32aab48e51505edc8a52e78b31fc56a0d20a18",
+        "url": "https://github.com/Endlad2/RoVS/releases/download/2026.12.24.13.50.49/libclient-android-x86_64.so",
+        "elf": {
+          "class": 64,
+          "machine": 62,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      }
+    }
+  },
+  "jorey": {
+    "upstream": "https://github.com/Endlad2/Jorey",
+    "commit": "669a2a06e6ab46ba4edd5e01ca63ca5fb659be75",
+    "note": "M2: wrapper mimic-jorey is built in CI and its SHA-256 will be pinned here after the first reproducible build."
+  }
+}

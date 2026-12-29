@@ -20,9 +20,12 @@ import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportFactory
 import app.mimic.vpn.core.transport.TransportStatus
+import app.mimic.vpn.core.transport.TunConfig
+import app.mimic.vpn.core.transport.TunProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,13 +37,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.Locale
 
 /**
  * Foreground-сервис VPN: поднимает TUN через [VpnService.Builder] и передаёт
  * его транспорту выбранного протокола.
  *
- * Параметры TUN: IPv4 10.111.222.1/24, MTU 1500, маршрут 0.0.0.0/0,
- * DNS 1.1.1.1 и 8.8.8.8. Собственный пакет исключается из VPN
+ * Параметры TUN по умолчанию: IPv4 10.111.222.1/24, MTU 1500, маршрут
+ * 0.0.0.0/0, DNS 1.1.1.1 и 8.8.8.8. Для RoVS TUN создаётся после события
+ * CONFIG/TUNCONF с параметрами из [TunConfig.rovs] (MTU 1040, адрес /32,
+ * DNS сервера). Собственный пакет исключается из VPN
  * ([Builder.addDisallowedApplication]), чтобы дочерние процессы протоколов
  * (тот же UID) не заворачивали свой управляющий трафик обратно в TUN.
  */
@@ -52,7 +58,10 @@ class MimicVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tunnelMutex = Mutex()
 
+    @Volatile
     private var tun: ParcelFileDescriptor? = null
+    @Volatile
+    private var lastTunConfig: TunConfig? = null
     private var transport: Transport? = null
     private var currentProtocol: Protocol? = null
     private var notificationJob: Job? = null
@@ -77,8 +86,9 @@ class MimicVpnService : VpnService() {
         when (intent?.action) {
             ACTION_CONNECT -> {
                 val protocol = Protocol.fromId(intent.getStringExtra(EXTRA_PROTOCOL_ID)) ?: Protocol.DEFAULT
+                val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
                 promoteToForeground(buildNotification(VpnStatus(ConnectionState.Connecting, protocol)))
-                scope.launch { connect(protocol) }
+                scope.launch { connect(protocol, profileId) }
             }
 
             ACTION_DISCONNECT -> {
@@ -114,10 +124,11 @@ class MimicVpnService : VpnService() {
             VpnStatusStore.setDisconnected()
             logs.log(TAG, "VPN остановлен")
         }
+        stopForegroundCompat()
         super.onDestroy()
     }
 
-    private suspend fun connect(protocol: Protocol) = tunnelMutex.withLock {
+    private suspend fun connect(protocol: Protocol, profileId: String?) = tunnelMutex.withLock {
         val status = VpnStatusStore.status.value
         if (status.state == ConnectionState.Connected &&
             currentProtocol == protocol &&
@@ -133,26 +144,46 @@ class MimicVpnService : VpnService() {
 
         try {
             withContext(Dispatchers.IO) {
-                val fd = establishTun()
+                val container = (application as MimicApplication).container
+                val profile = profileId?.let { id ->
+                    container.profiles.load().firstOrNull { it.id == id }
+                }
+                val tunProvider = TunProvider { config -> establishTun(config) }
+                val newTransport: Transport = if (protocol == Protocol.ROVS) {
+                    if (profile == null || profile.protocol != Protocol.ROVS) {
+                        throw IOException(RovsErrorMessages.NO_PROFILE)
+                    }
+                    StaleCoreCleaner.killStaleCores(applicationContext)
+                    TransportFactory.createRovs(
+                        context = this@MimicVpnService,
+                        config = profile.config,
+                        logs = logs,
+                        tunProvider = tunProvider,
+                    )
+                } else {
+                    val fd = establishTun(TunConfig.default())
+                    TransportFactory.create(this@MimicVpnService, protocol, fd, logs)
+                }
                 try {
-                    val newTransport = TransportFactory.create(this@MimicVpnService, protocol, fd, logs)
                     newTransport.start()
-                    tun = fd
-                    transport = newTransport
-                    currentProtocol = protocol
                 } catch (e: Throwable) {
-                    runCatching { fd.close() }
+                    runCatching { newTransport.stop() }
                     throw e
                 }
+                transport = newTransport
+                currentProtocol = protocol
             }
             VpnStatusStore.setConnected(protocol, System.currentTimeMillis())
+            val tunConfig = lastTunConfig ?: TunConfig.default()
             logs.log(
                 TAG,
-                "Туннель поднят: ${getString(protocol.titleRes)} ($TUN_ADDRESS/$TUN_PREFIX_LENGTH, MTU $TUN_MTU)",
+                "Туннель поднят: ${getString(protocol.titleRes)} " +
+                    "(${tunConfig.address}/${tunConfig.prefixLength}, MTU ${tunConfig.mtu})",
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            withContext(Dispatchers.IO) { closeTunnel() }
             val message = e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.error_vpn_unknown)
             logs.log(TAG, "Ошибка подключения: $message", LogLevel.ERROR)
             VpnStatusStore.setError(message, protocol)
@@ -176,20 +207,28 @@ class MimicVpnService : VpnService() {
         stopSelf()
     }
 
-    private fun establishTun(): ParcelFileDescriptor {
+    private fun establishTun(config: TunConfig): ParcelFileDescriptor {
         val builder = Builder()
-            .setSession(SESSION_NAME)
-            .setMtu(TUN_MTU)
-            .addAddress(TUN_ADDRESS, TUN_PREFIX_LENGTH)
-            .addRoute("0.0.0.0", 0)
-            .addDnsServer(PRIMARY_DNS)
-            .addDnsServer(SECONDARY_DNS)
-        try {
-            builder.addDisallowedApplication(packageName)
-        } catch (_: PackageManager.NameNotFoundException) {
+            .setSession(config.sessionName)
+            .setMtu(config.mtu)
+            .addAddress(config.address, config.prefixLength)
+        config.routes.forEach { route ->
+            builder.addRoute(route.address, route.prefixLength)
         }
-        return builder.establish()
+        config.dnsServers.forEach { dns ->
+            builder.addDnsServer(dns)
+        }
+        if (config.disallowOwnPackage) {
+            try {
+                builder.addDisallowedApplication(packageName)
+            } catch (_: PackageManager.NameNotFoundException) {
+            }
+        }
+        val fd = builder.establish()
             ?: throw IOException(getString(R.string.error_vpn_establish_null))
+        tun = fd
+        lastTunConfig = config
+        return fd
     }
 
     private fun closeTunnel() {
@@ -206,6 +245,7 @@ class MimicVpnService : VpnService() {
                 .onFailure { logs.log(TAG, "Ошибка закрытия TUN: ${it.message}", LogLevel.WARN) }
         }
         currentProtocol = null
+        lastTunConfig = null
     }
 
     private fun promoteToForeground(notification: Notification) {
@@ -230,8 +270,15 @@ class MimicVpnService : VpnService() {
             else -> getString(R.string.notification_disconnecting)
         }
         val text = when {
-            protocolName != null && status.state == ConnectionState.Connected ->
-                getString(R.string.notification_connected_text, protocolName)
+            protocolName != null && status.state == ConnectionState.Connected -> {
+                val base = getString(R.string.notification_connected_text, protocolName)
+                val traffic = status.traffic
+                if (traffic != null) {
+                    "$base · ↑ ${formatBytes(traffic.bytesUp)} ↓ ${formatBytes(traffic.bytesDown)}"
+                } else {
+                    base
+                }
+            }
 
             protocolName != null && status.state == ConnectionState.Connecting ->
                 getString(R.string.notification_connecting_text, protocolName)
@@ -268,6 +315,16 @@ class MimicVpnService : VpnService() {
         return builder.build()
     }
 
+    private fun formatBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return when {
+            safe < 1024L -> "$safe Б"
+            safe < 1024L * 1024L -> String.format(Locale.ROOT, "%.1f КБ", safe / 1024.0)
+            safe < 1024L * 1024L * 1024L -> String.format(Locale.ROOT, "%.1f МБ", safe / (1024.0 * 1024.0))
+            else -> String.format(Locale.ROOT, "%.2f ГБ", safe / (1024.0 * 1024.0 * 1024.0))
+        }
+    }
+
     private fun notificationManager(): NotificationManager =
         getSystemService(NotificationManager::class.java)
 
@@ -275,22 +332,25 @@ class MimicVpnService : VpnService() {
         const val ACTION_CONNECT = "app.mimic.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "app.mimic.vpn.action.DISCONNECT"
         const val EXTRA_PROTOCOL_ID = "app.mimic.vpn.extra.PROTOCOL_ID"
+        const val EXTRA_PROFILE_ID = "app.mimic.vpn.extra.PROFILE_ID"
 
-        const val TUN_ADDRESS = "10.111.222.1"
-        const val TUN_PREFIX_LENGTH = 24
-        const val TUN_MTU = 1500
-        const val PRIMARY_DNS = "1.1.1.1"
-        const val SECONDARY_DNS = "8.8.8.8"
+        const val TUN_ADDRESS = TunConfig.DEFAULT_ADDRESS
+        const val TUN_PREFIX_LENGTH = TunConfig.DEFAULT_PREFIX_LENGTH
+        const val TUN_MTU = TunConfig.DEFAULT_MTU
+        const val PRIMARY_DNS = TunConfig.DEFAULT_DNS_PRIMARY
+        const val SECONDARY_DNS = TunConfig.DEFAULT_DNS_SECONDARY
 
         private const val TAG = "VPN"
-        private const val SESSION_NAME = "Mimic"
         private const val CHANNEL_ID = "mimic_vpn"
         private const val NOTIFICATION_ID = 1001
 
-        fun start(context: Context, protocol: Protocol) {
+        fun start(context: Context, protocol: Protocol, profileId: String? = null) {
             val intent = Intent(context, MimicVpnService::class.java)
                 .setAction(ACTION_CONNECT)
                 .putExtra(EXTRA_PROTOCOL_ID, protocol.id)
+            if (profileId != null) {
+                intent.putExtra(EXTRA_PROFILE_ID, profileId)
+            }
             ContextCompat.startForegroundService(context, intent)
         }
 
