@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Verify native protocol cores in app/src/main/jniLibs against native/lock.json.
 
-With --jorey-dist DIR, also checks freshly built jorey binaries staged as
-DIR/<abi>/libmimic-jorey.so (used by the CI jorey-core job).
+Default mode: checks the installed jniLibs binaries (RoVS always; ToTS and
+Jorey as soon as they are pinned in the lock). With --jorey-dist DIR, runs
+in build-job mode and checks ONLY freshly built jorey binaries staged as
+DIR/<abi>/libmimic-jorey.so (the CI jorey-core job has no jniLibs fetched).
 """
 
 from __future__ import annotations
@@ -39,6 +41,32 @@ def main() -> int:
     root = repo_root(args.root)
     lock = load_lock(root)
     failures: list[str] = []
+
+    dist_root = Path(args.jorey_dist) if args.jorey_dist else None
+    if dist_root is not None:
+        # Режим CI-задачи сборки ядра: проверяются только свежесобранные
+        # бинарники jorey (jniLibs RoVS/ToTS в этой задаче не скачиваются).
+        jorey_assets = lock.get("jorey", {}).get("assets")
+        if jorey_assets:
+            for abi, spec in sorted(jorey_assets.items()):
+                staged = dist_root / abi / "libmimic-jorey.so"
+                errors = verify_jorey_file(staged, abi, spec)
+                if errors:
+                    failures.extend(errors)
+                else:
+                    print(
+                        f"[verify] jorey-dist {abi}: OK size={spec['size']} "
+                        f"sha256={spec['sha256'][:12]}... align={spec['elf']['pt_load_align']} "
+                        f"machine={spec['elf']['machine']}"
+                    )
+        else:
+            print("[verify] jorey-dist: SHA-256 not pinned in native/lock.json yet — skipped")
+        if failures:
+            for error in failures:
+                print(f"[verify] ERROR: {error}", file=sys.stderr)
+            return 1
+        return 0
+
     for abi, spec in sorted(lock["rovs"]["assets"].items()):
         dest = rovs_dest(root, abi)
         errors = verify_rovs_file(dest, abi, spec)
@@ -87,19 +115,6 @@ def main() -> int:
                 )
     else:
         print("[verify] jorey: SHA-256 not pinned in native/lock.json yet — skipped")
-
-    if args.jorey_dist:
-        dist_root = Path(args.jorey_dist)
-        if jorey_assets:
-            for abi, spec in sorted(jorey_assets.items()):
-                staged = dist_root / abi / "libmimic-jorey.so"
-                errors = verify_jorey_file(staged, abi, spec)
-                if errors:
-                    failures.extend(errors)
-                else:
-                    print(f"[verify] jorey-dist {abi}: OK")
-        else:
-            print("[verify] jorey-dist: nothing pinned to compare against — skipped")
 
     if failures:
         for error in failures:
