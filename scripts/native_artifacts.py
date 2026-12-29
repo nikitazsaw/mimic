@@ -32,6 +32,14 @@ def rovs_dest(root: Path, abi: str) -> Path:
     return root / "app" / "src" / "main" / "jniLibs" / abi / "librovs.so"
 
 
+def tots_dest(root: Path, abi: str) -> Path:
+    return root / "app" / "src" / "main" / "jniLibs" / abi / "libtots.so"
+
+
+def tots_license_dest(root: Path, name: str) -> Path:
+    return root / "app" / "src" / "main" / "assets" / "licenses" / "tots" / name
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -79,16 +87,31 @@ def inspect_elf(data: bytes) -> dict:
     }
 
 
-def verify_rovs_file(path: Path, abi: str, spec: dict) -> list[str]:
-    errors: list[str] = []
+def verify_pinned_file(path: Path, spec: dict) -> list[str]:
     if not path.is_file():
         return [f"{path}: file is missing"]
     data = path.read_bytes()
+    return verify_pinned_bytes(path, data, spec)
+
+
+def verify_pinned_bytes(label: Path | str, data: bytes, spec: dict) -> list[str]:
+    errors: list[str] = []
     if len(data) != spec["size"]:
-        errors.append(f"{path}: size {len(data)} != pinned {spec['size']}")
+        errors.append(f"{label}: size {len(data)} != pinned {spec['size']}")
     actual_sha = hashlib.sha256(data).hexdigest()
     if actual_sha != spec["sha256"]:
-        errors.append(f"{path}: sha256 {actual_sha} != pinned {spec['sha256']}")
+        errors.append(f"{label}: sha256 {actual_sha} != pinned {spec['sha256']}")
+    return errors
+
+
+def verify_rovs_file(path: Path, abi: str, spec: dict) -> list[str]:
+    if not path.is_file():
+        return [f"{path}: file is missing"]
+    return verify_elf_file(path, abi, spec, path.read_bytes())
+
+
+def verify_elf_file(path: Path, abi: str, spec: dict, data: bytes) -> list[str]:
+    errors = verify_pinned_bytes(path, data, spec)
     try:
         elf = inspect_elf(data)
     except ValueError as exc:

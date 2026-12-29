@@ -2,6 +2,7 @@ package app.mimic.vpn.ui.data
 
 import androidx.core.net.toUri
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.tots.TotsLinkParser
 
 data class ParsedLink(
     val protocol: Protocol,
@@ -36,8 +37,29 @@ object LinkParser {
         if (text.length < MIN_LENGTH) return null
         val match = schemeRegex.matchEntire(text) ?: return null
         val scheme = match.groupValues[1].lowercase()
-        val protocol = linkSchemes[scheme] ?: return null
+        var protocol = linkSchemes[scheme] ?: return null
         val rest = match.groupValues[2]
+
+        if (scheme == "tots") {
+            val link = TotsLinkParser.parseOrNull(text)
+            if (link != null) {
+                protocol = if ("wb-chat" in link.providers) {
+                    Protocol.TOTS_VB_CHAT
+                } else if ("vk-workspace" in link.providers || "max" in link.providers) {
+                    Protocol.TOTS_VK_WORKSPACE_MAX
+                } else {
+                    protocol
+                }
+                val uri = runCatching { text.toUri() }.getOrNull()
+                val totsName = uri?.getQueryParameter("name") ?: uri?.getQueryParameter("title")
+                return ParsedLink(
+                    protocol = protocol,
+                    name = totsName?.trim()?.takeIf { it.isNotEmpty() },
+                    host = link.peer,
+                    port = link.turnPort.toString(),
+                )
+            }
+        }
 
         var name: String? = null
         var host = ""

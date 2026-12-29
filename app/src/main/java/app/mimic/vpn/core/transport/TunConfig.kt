@@ -31,6 +31,7 @@ data class TunConfig(
 
         const val ROVS_SESSION = "Mimic · RoVS"
         const val ROVS_MTU = 1040
+        const val TOTS_SESSION = "Mimic · ToTS"
 
         fun default(): TunConfig = TunConfig(
             sessionName = DEFAULT_SESSION,
@@ -51,6 +52,15 @@ data class TunConfig(
                 TunRoute("0.0.0.0", 0),
                 TunRoute(tunConf.dns, 32),
             ),
+        )
+
+        fun tots(virtualIpv4: String, mtu: Int): TunConfig = TunConfig(
+            sessionName = TOTS_SESSION,
+            mtu = mtu,
+            address = virtualIpv4,
+            prefixLength = 32,
+            dnsServers = listOf(DEFAULT_DNS_PRIMARY, DEFAULT_DNS_SECONDARY),
+            routes = listOf(TunRoute("0.0.0.0", 0)),
         )
     }
 }

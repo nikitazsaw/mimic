@@ -16,6 +16,7 @@ import app.mimic.vpn.core.model.Profile
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.model.RovsConfig
 import app.mimic.vpn.core.model.RovsProvider
+import app.mimic.vpn.core.tots.TotsLinkParser
 import app.mimic.vpn.core.vpn.MimicVpnService
 import app.mimic.vpn.core.vpn.VpnStatusStore
 import app.mimic.vpn.ui.data.LinkParser
@@ -52,6 +53,8 @@ enum class BusyKind { ADDING, SAVING }
 
 sealed interface MimicEvent {
     data object NavigateToProfiles : MimicEvent
+    data class OpenWbLogin(val profileId: String) : MimicEvent
+    data class OpenMaxBind(val profileId: String) : MimicEvent
 }
 
 data class AddFormState(
@@ -101,6 +104,8 @@ data class MimicUiState(
     val logAutoScroll: Boolean = true,
     val toast: ToastState? = null,
     val stats: TrafficSnapshot = TrafficSnapshot(),
+    val totsWbSessionUserId: String? = null,
+    val totsMaxGroupId: String? = null,
 ) {
     val activeProfile: Profile?
         get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
@@ -143,6 +148,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         ensureActiveProfile()
+        refreshTotsState()
         viewModelScope.launch {
             VpnStatusStore.status.collect { status ->
                 if (status.state == ConnectionState.Connected) {
@@ -189,6 +195,8 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             logAutoScroll = l.logAutoScroll,
             toast = l.toast,
             stats = extra.stats,
+            totsWbSessionUserId = l.totsWbUserId,
+            totsMaxGroupId = l.totsMaxGroupId,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -228,6 +236,46 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val message = app.getString(R.string.home_error_consent_denied)
         logs.log("vpn", message, LogLevel.WARN)
         VpnStatusStore.setError(message, activeProfile()?.protocol ?: defaultProtocol.value)
+    }
+
+    fun refreshTotsState() {
+        val wbUserId = container.totsWbSessions.loadOrNull()?.userId
+        val maxGroupId = container.totsMaxBinding.groupId()
+        updateLocal { it.copy(totsWbUserId = wbUserId, totsMaxGroupId = maxGroupId) }
+    }
+
+    fun openWbLogin(profileId: String) {
+        dismissToast()
+        viewModelScope.launch { _events.emit(MimicEvent.OpenWbLogin(profileId)) }
+    }
+
+    fun openMaxBinding(profileId: String) {
+        dismissToast()
+        viewModelScope.launch { _events.emit(MimicEvent.OpenMaxBind(profileId)) }
+    }
+
+    fun onWbSessionSaved(userId: String) {
+        refreshTotsState()
+        showToast(app.getString(R.string.tots_wb_toast_saved, userId))
+    }
+
+    fun onMaxBound(groupId: String) {
+        refreshTotsState()
+        showToast(app.getString(R.string.tots_max_toast_bound, groupId))
+    }
+
+    fun unbindMax() {
+        container.totsMaxBinding.clear()
+        container.totsMaxTurn.clear()
+        container.totsMaxBridge.stop()
+        refreshTotsState()
+        showToast(app.getString(R.string.tots_max_toast_unbound))
+    }
+
+    fun wbClientUserIdFor(profileId: String?): String? {
+        val profile = profileId?.let { id -> profiles.value.firstOrNull { it.id == id } } ?: activeProfile()
+        val link = profile?.config?.let { TotsLinkParser.parseOrNull(it) } ?: return null
+        return link.providerData.optJSONObject("wb-chat")?.optString("client_user_id")?.takeIf { it.isNotEmpty() }
     }
 
     fun chooseProtocol(protocol: Protocol, forDefault: Boolean) {
@@ -900,6 +948,8 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val logFilter: LogFilter = LogFilter.ALL,
         val logAutoScroll: Boolean = true,
         val toast: ToastState? = null,
+        val totsWbUserId: String? = null,
+        val totsMaxGroupId: String? = null,
     )
 
     private data class LocalCombined(

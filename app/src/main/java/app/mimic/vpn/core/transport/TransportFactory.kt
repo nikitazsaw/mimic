@@ -9,6 +9,15 @@ import app.mimic.vpn.core.data.RovsProfileStore
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.rovs.RovsErrorMessages
+import app.mimic.vpn.core.tots.TotsAdapter
+import app.mimic.vpn.core.tots.TotsDefaults
+import app.mimic.vpn.core.tots.TotsEffectiveConfigBuilder
+import app.mimic.vpn.core.tots.TotsErrorMessages
+import app.mimic.vpn.core.tots.TotsLinkException
+import app.mimic.vpn.core.tots.TotsLinkParser
+import app.mimic.vpn.core.tots.TotsVariant
+import app.mimic.vpn.core.tots.max.MaxTurnBridge
+import app.mimic.vpn.core.tots.wb.WbSessionException
 import java.io.IOException
 
 /**
@@ -31,6 +40,74 @@ object TransportFactory {
         )
 
         else -> NoopTransport(protocol, tunFd)
+    }
+
+    /**
+     * Транспорт ToTS: разбирает `tots://` из профиля, собирает эффективный
+     * конфиг варианта, проверяет предпосылки провайдеров (сессия ВБ Чата,
+     * привязка и свежий `max-turn.json` для MAX) и возвращает адаптер ядра.
+     * Вызывать из фонового потока: ожидание TURN MAX блокирует до 45 с.
+     */
+    fun createTots(
+        context: Context,
+        configJson: String?,
+        variant: TotsVariant,
+        workers: Int = TotsDefaults.WORKERS,
+        logs: LogRepository,
+        tunProvider: TunProvider,
+    ): Transport {
+        val app = context.applicationContext as? MimicApplication
+            ?: throw IOException(TotsErrorMessages.CORE_START_FAILED)
+        val container = app.container
+        val link = try {
+            TotsLinkParser.parse(configJson)
+        } catch (e: TotsLinkException) {
+            throw IOException(e.message ?: TotsErrorMessages.LINK_SCHEME, e)
+        }
+        val effective = try {
+            TotsEffectiveConfigBuilder.build(
+                link = link,
+                variant = variant,
+                maxGroupId = container.totsMaxBinding.groupId(),
+            )
+        } catch (e: TotsLinkException) {
+            throw IOException(e.message ?: TotsErrorMessages.NO_WORKSPACE_PROVIDERS, e)
+        }
+
+        val wbSessionFile = if (effective.needsWbSession) {
+            try {
+                container.totsWbSessions.requireFor(effective.wbClientUserId.orEmpty())
+            } catch (e: WbSessionException) {
+                throw IOException(e.message ?: TotsErrorMessages.WB_SESSION_MISSING, e)
+            }
+            container.totsWbSessions.file
+        } else {
+            null
+        }
+
+        val maxTurnFile = if (effective.needsMaxTurn) {
+            val group = effective.maxGroupId ?: throw IOException(TotsErrorMessages.MAX_NOT_BOUND)
+            container.totsMaxBridge.start(group)
+            val fresh = container.totsMaxBridge.awaitFresh(group, MaxTurnBridge.AWAIT_TIMEOUT_MS)
+            if (fresh.isEmpty()) {
+                container.totsMaxBridge.stop()
+                throw IOException(TotsErrorMessages.MAX_TURN_NOT_READY)
+            }
+            container.totsMaxTurn.file
+        } else {
+            null
+        }
+
+        return TotsAdapter(
+            context = context,
+            config = effective,
+            workers = workers,
+            logs = logs,
+            tunProvider = tunProvider,
+            tunConfig = TunConfig.tots(effective.virtualIpv4, effective.mtu),
+            wbSessionFile = wbSessionFile,
+            maxTurnFile = maxTurnFile,
+        )
     }
 
     fun createRovs(

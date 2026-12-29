@@ -7,10 +7,10 @@ import java.io.File
 /**
  * Убирает зависшие дочерние ядра протоколов своего UID (например, после
  * аварийного завершения приложения): процессы, чей исполняемый файл лежит в
- * `nativeLibraryDir` и называется `librovs.so` или `libmimic-jorey.so`.
+ * `nativeLibraryDir` и называется `librovs.so`, `libmimic-jorey.so` или `libtots.so`.
  */
 object StaleCoreCleaner {
-    private val CORE_NAMES = setOf("librovs.so", "libmimic-jorey.so")
+    private val CORE_NAMES = setOf("librovs.so", "libmimic-jorey.so", "libtots.so")
 
     fun killStaleCores(context: Context) {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir).absolutePath + File.separator

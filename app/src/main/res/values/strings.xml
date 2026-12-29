@@ -281,4 +281,19 @@
     <!-- Ошибки -->
     <string name="error_vpn_unknown">Не удалось поднять VPN-туннель</string>
     <string name="error_vpn_establish_null">Система не выдала TUN-интерфейс (нет разрешения VPN?)</string>
+    <string name="tots_wb_title">Вход в ВБ Чат</string>
+    <string name="tots_wb_subtitle">Ожидаемый аккаунт: %1$s</string>
+    <string name="tots_wb_instruction">Войдите в ВБ Чат под аккаунтом клиента, откройте настройки приватности и подтвердите сохранение. После этого сессия сохранится автоматически.</string>
+    <string name="tots_wb_status_saved">Сессия сохранена: аккаунт %1$s</string>
+    <string name="tots_wb_toast_saved">Сессия ВБ Чата сохранена: %1$s</string>
+    <string name="tots_wb_action">Войти в ВБ Чат</string>
+    <string name="tots_max_title">Привязка MAX</string>
+    <string name="tots_max_bound_status">Группа %1$s</string>
+    <string name="tots_max_unbound_status">MAX не привязан</string>
+    <string name="tots_max_unbind">Отвязать</string>
+    <string name="tots_max_instruction">Войдите в MAX и откройте нужную группу. Привязка сохранится автоматически.</string>
+    <string name="tots_max_need_group">Откройте нужную группу MAX</string>
+    <string name="tots_max_toast_bound">MAX привязан: группа %1$s</string>
+    <string name="tots_max_toast_unbound">Привязка MAX удалена</string>
+    <string name="tots_max_action">Привязать MAX</string>
 </resources>

@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -64,6 +65,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.mimic.vpn.MimicApplication
 import app.mimic.vpn.R
 import app.mimic.vpn.core.data.ThemePref
 import app.mimic.vpn.core.model.Profile
@@ -86,15 +88,19 @@ import app.mimic.vpn.ui.navigation.MimicDestination
 import app.mimic.vpn.ui.screens.AddProfileScreen
 import app.mimic.vpn.ui.screens.HomeScreen
 import app.mimic.vpn.ui.screens.LogsScreen
+import app.mimic.vpn.ui.screens.MaxBindingScreen
 import app.mimic.vpn.ui.screens.ProfilesScreen
 import app.mimic.vpn.ui.screens.ProtocolPickerScreen
 import app.mimic.vpn.ui.screens.SettingsScreen
+import app.mimic.vpn.ui.screens.WbChatLoginScreen
 import app.mimic.vpn.ui.theme.MimicText
 import app.mimic.vpn.ui.theme.MimicTheme
 import app.mimic.vpn.ui.theme.mimicColors
 
 private const val ROUTE_PROTOCOL = "protocol?mode={mode}"
 private const val ROUTE_ADD = "add?editId={editId}"
+private const val ROUTE_TOTS_WB = "tots-wb/{profileId}"
+private const val ROUTE_TOTS_MAX = "tots-max/{profileId}"
 private const val MODE_ACTIVE = "active"
 private const val MODE_DEFAULT = "default"
 
@@ -159,6 +165,8 @@ private fun MimicRootContent(
         viewModel.events.collect { event ->
             when (event) {
                 MimicEvent.NavigateToProfiles -> navigateToProfiles()
+                is MimicEvent.OpenWbLogin -> navController.navigate("tots-wb/${Uri.encode(event.profileId)}")
+                is MimicEvent.OpenMaxBind -> navController.navigate("tots-max/${Uri.encode(event.profileId)}")
             }
         }
     }
@@ -304,6 +312,41 @@ private fun MimicRootContent(
                         onSubmitManual = viewModel::submitManual,
                     )
                 }
+                composable(
+                    route = ROUTE_TOTS_WB,
+                    arguments = listOf(
+                        navArgument("profileId") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                    ),
+                ) { entry ->
+                    val profileId = entry.arguments?.getString("profileId")?.takeIf { it.isNotEmpty() }
+                    WbChatLoginScreen(
+                        expectedUserId = viewModel.wbClientUserIdFor(profileId),
+                        onBack = { navController.popBackStack() },
+                        onSaved = { userId -> viewModel.onWbSessionSaved(userId) },
+                    )
+                }
+                composable(
+                    route = ROUTE_TOTS_MAX,
+                    arguments = listOf(
+                        navArgument("profileId") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                    ),
+                ) { entry ->
+                    val context = LocalContext.current
+                    val container = (context.applicationContext as MimicApplication).container
+                    MaxBindingScreen(
+                        currentGroupId = uiState.totsMaxGroupId,
+                        store = container.totsMaxBinding,
+                        onBack = { navController.popBackStack() },
+                        onBound = { groupId -> viewModel.onMaxBound(groupId) },
+                        onUnbound = { viewModel.unbindMax() },
+                    )
+                }
             }
 
             if (showTabs) {
@@ -323,9 +366,25 @@ private fun MimicRootContent(
         ) {
             val profile = cachedSheetProfile
             if (profile != null) {
+                val totsActionLabel = when (profile.protocol) {
+                    Protocol.TOTS_VB_CHAT -> stringResource(R.string.tots_wb_action)
+                    Protocol.TOTS_VK_WORKSPACE_MAX -> stringResource(R.string.tots_max_action)
+                    else -> null
+                }
                 ProfileSheetContent(
                     profile = profile,
                     isActive = profile.id == uiState.activeProfile?.id,
+                    totsActionLabel = totsActionLabel,
+                    onTotsAction = totsActionLabel?.let {
+                        {
+                            viewModel.closeProfileSheet()
+                            if (profile.protocol == Protocol.TOTS_VB_CHAT) {
+                                viewModel.openWbLogin(profile.id)
+                            } else {
+                                viewModel.openMaxBinding(profile.id)
+                            }
+                        }
+                    },
                     onMakeActive = {
                         viewModel.closeProfileSheet()
                         viewModel.activateProfile(profile.id)
@@ -402,6 +461,8 @@ private fun MimicRootContent(
 private fun ProfileSheetContent(
     profile: Profile,
     isActive: Boolean,
+    totsActionLabel: String?,
+    onTotsAction: (() -> Unit)?,
     onMakeActive: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -451,6 +512,13 @@ private fun ProfileSheetContent(
                 icon = MimicIcons.Check,
                 label = stringResource(R.string.profile_sheet_make_active),
                 onClick = onMakeActive,
+            )
+        }
+        if (totsActionLabel != null && onTotsAction != null) {
+            SheetActionItem(
+                icon = MimicIcons.Link,
+                label = totsActionLabel,
+                onClick = onTotsAction,
             )
         }
         SheetActionItem(

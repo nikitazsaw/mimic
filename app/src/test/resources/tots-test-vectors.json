@@ -1,0 +1,67 @@
+{
+  "virtual_ipv4": {
+    "algorithm": "sha256(16 raw bytes of UUID, big-endian) -> 10.77.(1+digest[0]%253).(1+digest[1]%253)",
+    "vectors": [
+      { "device_id": "00000000-0000-0000-0000-000000000000", "virtual_ipv4": "10.77.56.72" },
+      { "device_id": "11111111-2222-3333-4444-555555555555", "virtual_ipv4": "10.77.25.73" },
+      { "device_id": "a1b2c3d4-e5f6-4789-8abc-def012345678", "virtual_ipv4": "10.77.20.125" }
+    ]
+  },
+  "tots_uri_fixtures": {
+    "wb_chat": {
+      "decoded": {
+        "version": 1,
+        "peer": "203.0.113.10",
+        "webrtc_port": 7800,
+        "turn_port": 7801,
+        "password": "test-password-123",
+        "device_id": "11111111-2222-3333-4444-555555555555",
+        "provider": "wb-chat",
+        "provider_data": {
+          "wb-chat": { "client_user_id": "wb-client-0001", "server_user_id": "wb-server-0002" }
+        },
+        "mtu": 1200
+      },
+      "uri": "tots://eyJ2ZXJzaW9uIjoxLCJwZWVyIjoiMjAzLjAuMTEzLjEwIiwid2VicnRjX3BvcnQiOjc4MDAsInR1cm5fcG9ydCI6NzgwMSwicGFzc3dvcmQiOiJ0ZXN0LXBhc3N3b3JkLTEyMyIsImRldmljZV9pZCI6IjExMTExMTExLTIyMjItMzMzMy00NDQ0LTU1NTU1NTU1NTU1NSIsInByb3ZpZGVyIjoid2ItY2hhdCIsInByb3ZpZGVyX2RhdGEiOnsid2ItY2hhdCI6eyJjbGllbnRfdXNlcl9pZCI6IndiLWNsaWVudC0wMDAxIiwic2VydmVyX3VzZXJfaWQiOiJ3Yi1zZXJ2ZXItMDAwMiJ9fSwibXR1IjoxMjAwfQ"
+    },
+    "vk_workspace_max": {
+      "decoded": {
+        "version": 1,
+        "peer": "203.0.113.10",
+        "webrtc_port": 7800,
+        "turn_port": 7801,
+        "password": "test-password-123",
+        "device_id": "11111111-2222-3333-4444-555555555555",
+        "provider": "vk-workspace",
+        "provider_data": { "vk-workspace": {}, "max": {} },
+        "mtu": 1200
+      },
+      "uri": "tots://eyJ2ZXJzaW9uIjoxLCJwZWVyIjoiMjAzLjAuMTEzLjEwIiwid2VicnRjX3BvcnQiOjc4MDAsInR1cm5fcG9ydCI6NzgwMSwicGFzc3dvcmQiOiJ0ZXN0LXBhc3N3b3JkLTEyMyIsImRldmljZV9pZCI6IjExMTExMTExLTIyMjItMzMzMy00NDQ0LTU1NTU1NTU1NTU1NSIsInByb3ZpZGVyIjoidmstd29ya3NwYWNlIiwicHJvdmlkZXJfZGF0YSI6eyJ2ay13b3Jrc3BhY2UiOnt9LCJtYXgiOnt9fSwibXR1IjoxMjAwfQ"
+    }
+  },
+  "max_turn_file_example": {
+    "group_id": "-80425095163241",
+    "conversation_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "username": "1893456000:session",
+    "password": "example-secret",
+    "urls": ["turn:turn.example.net:3478?transport=udp"],
+    "stun": ["stun:stun.example.net:3478"],
+    "expires_at": 1893456000,
+    "assignments": [
+      {
+        "conversation_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "username": "1893456000:session",
+        "password": "example-secret",
+        "urls": ["turn:turn.example.net:3478?transport=udp"],
+        "stun": ["stun:stun.example.net:3478"],
+        "expires_at": 1893456000
+      }
+    ]
+  },
+  "wb_session_example": {
+    "version": 1,
+    "user_id": "wb-client-0001",
+    "access_token": "example.jwt.token",
+    "validation_key": "optional-validation-key"
+  }
+}

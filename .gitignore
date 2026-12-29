@@ -15,6 +15,7 @@
 
 # Pinned native protocol cores fetched by scripts/fetch-rovs-core.py
 /app/src/main/jniLibs/**/librovs.so
+/app/src/main/jniLibs/**/libtots.so
 /app/src/main/jniLibs/**/libmimic-jorey.so
 /app/src/main/jniLibs/**/*.so.part
 __pycache__/

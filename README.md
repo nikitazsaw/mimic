@@ -2,7 +2,7 @@
 
 **Mimic** — VPN-клиент для Android, написанный с нуля: Kotlin, Jetpack Compose (Material 3), собственная архитектура и интерфейс. Проект не является форком других VPN-клиентов.
 
-Сейчас в репозитории — приложение с навигацией, экранами, `VpnService` с foreground-уведомлением, поднятием TUN-интерфейса, выбором протокола и профилей, журналом событий и CI-сборкой APK. Для **RoVS** уже подключено нативное ядро `librovs.so` (push-handoff TUN fd, разбор событий, парсер ссылок `rovs://`, шифрованное хранение секретов профиля). Остальные протоколы пока работают через `NoopTransport`, который удерживает TUN и не передаёт трафик.
+Сейчас в репозитории — приложение с навигацией, экранами, `VpnService` с foreground-уведомлением, поднятием TUN-интерфейса, выбором протокола и профилей, журналом событий и CI-сборкой APK. Для **RoVS** уже подключено нативное ядро `librovs.so` (push-handoff TUN fd, разбор событий, парсер ссылок `rovs://`, шифрованное хранение секретов профиля). Для **ToTS** подключено ядро `libtots.so` (`tots://`, pull-handoff TUN fd через `LocalServerSocket`, провайдеры `wb-chat` и `vk-workspace`/`max`, сессия ВБ Чата и `max-turn.json` в WebView). Остальные протоколы пока работают через `NoopTransport`, который удерживает TUN и не передаёт трафик.
 
 ## Протоколы
 
@@ -31,6 +31,7 @@
 - **Журнал** — кольцевой буфер на 500 событий приложения и VPN-сервиса.
 - **VPN** — запрос согласия через `VpnService.prepare`, foreground-сервис с уведомлением и кнопкой «Отключить»; для большинства протоколов TUN `10.111.222.1/24`, MTU 1500, маршрут `0.0.0.0/0`, DNS `1.1.1.1` и `8.8.8.8`; для RoVS — TUN по `TUNCONF` (`/32`, MTU 1040, DNS сервера).
 - **RoVS** — профиль из ссылки `rovs://` (v2, легасия, AES-GCM) хранится в `Profile.config` как JSON с зашифрованным блоком секретов (Android Keystore, AES-256-GCM). Ядро `librovs.so` запускается из `nativeLibraryDir`, пароль передаётся через `ROVS_PASSWORD`, TUN fd уходит в ядро через абстрактный unix-сокет (`--tun-uds`, случайное имя `mimic-rvs-<16hex>`), события `__ROVS_EVENT__|...` обновляют статус, счётчики и журнал.
+- **ToTS · ВБ Чат и ToTS · VK Workspace / MAX** — ссылка `tots://` (base64url JSON) разбирается и валидируется (`core/tots/TotsLink.kt`), виртуальный IPv4 и MTU берутся из неё, эффективный конфиг собирается под выбранный вариант (`TotsEffectiveConfig`). Сервис создаёт TUN (`10.77.a.b/32`, MTU из ссылки, `0.0.0.0/0`, DNS `1.1.1.1`/`8.8.8.8`, свой пакет исключён) и запускает `libtots.so` из `nativeLibraryDir` с `--config`, `--n`, `--workers_percent`, `--relay-only`, `--tun-fd-socket mimic-tots-<16hex>`. Ядро подключается к абстрактному сокету, приложение отвечает байтом `0x01` + fd (`SCM_RIGHTS`). Строки `ToTS status` обновляют воркеры и трафик. Для ВБ Чата нужна сессия клиентского аккаунта (`filesDir/tots/wb-session.json`, экран входа в WebView), для MAX — привязка группы (`max-binding.json`) и скрытый WebView, публикующий `max-turn.json` до истечения TURN-назначения.
 
 ## Сборка
 
@@ -43,6 +44,8 @@
 
 Ядра RoVS не хранятся в git: `scripts/fetch-rovs-core.py` скачивает `libclient-android-<abi>.so` релиза `2026.12.24.13.50.49`, сверяет размер, SHA-256 и ELF-заголовки по `native/lock.json` и кладёт их как `app/src/main/jniLibs/<abi>/librovs.so` (arm64-v8a, armeabi-v7a, x86_64). Проверка установленных файлов: `python3 scripts/verify-native-artifacts.py`. Лицензия ядра (PolyForm Noncommercial 1.0.0) лежит в `app/src/main/assets/licenses/ROVS-LICENSE.txt`.
 
+Ядро ToTS тоже скачивается скриптом: `scripts/fetch-tots-core.py` берёт `tots-android-multiabi.zip` релиза `26.25.12.14.54`, сверяет SHA-256 архива, распаковывает `libtots.so` (arm64-v8a, armeabi-v7a, x86_64) и лицензионные файлы (`LICENSE`, `NOTICE`, `JAZZ-SESSION-LICENSE`, `illegal.lst`) в `app/src/main/assets/licenses/tots/` (ENDLAD LICENSE 1.0). `libtots.so` собран с выравниванием сегментов 4 КБ: на устройствах с 16 КБ страницами памяти возможны проблемы запуска (в логе появится предупреждение).
+
 ```bash
 # Windows
 gradlew.bat assembleDebug
@@ -53,7 +56,7 @@ gradlew.bat assembleDebug
 
 Готовый APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-CI (`.github/workflows/android.yml`) запускается на push в `main` и вручную (`workflow_dispatch`): JDK 17 (Temurin), `android-actions/setup-android`, кэш Gradle, загрузка и проверка ядер RoVS, `./gradlew testDebugUnitTest`, `./gradlew assembleDebug`, артефакты `mimic-unit-test-report` и `mimic-debug-apk`.
+CI (`.github/workflows/android.yml`) запускается на push в `main` и вручную (`workflow_dispatch`): JDK 17 (Temurin), `android-actions/setup-android`, кэш Gradle, загрузка и проверка ядер RoVS и ToTS, Node-тесты JS-ассетов ToTS (`node scripts/test-tots-js.mjs`), `./gradlew testDebugUnitTest`, `./gradlew assembleDebug`, артефакты `mimic-unit-test-report` и `mimic-debug-apk`.
 
 ```bash
 # только JVM-тесты

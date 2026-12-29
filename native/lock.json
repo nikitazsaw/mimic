@@ -49,5 +49,77 @@
     "upstream": "https://github.com/Endlad2/Jorey",
     "commit": "669a2a06e6ab46ba4edd5e01ca63ca5fb659be75",
     "note": "M2: wrapper mimic-jorey is built in CI and its SHA-256 will be pinned here after the first reproducible build."
+  },
+  "tots": {
+    "upstream": "https://github.com/Endlad2/ToTS",
+    "releaseTag": "26.25.12.14.54",
+    "commit": "a65f0bc3b436f64513b8768d4cf67f1a3d4604b1",
+    "license": "LicenseRef-Endlad-1.0",
+    "licenseFiles": [
+      "LICENSE",
+      "NOTICE",
+      "JAZZ-SESSION-LICENSE",
+      "illegal.lst"
+    ],
+    "installAs": "app/src/main/jniLibs/{abi}/libtots.so",
+    "archive": {
+      "asset": "tots-android-multiabi.zip",
+      "size": 15109189,
+      "sha256": "c1f7c94bd49f5729fa8ec82421ccbd13ae77e373c5e713411eefaf85cbd8b196",
+      "url": "https://github.com/Endlad2/ToTS/releases/download/26.25.12.14.54/tots-android-multiabi.zip"
+    },
+    "assets": {
+      "arm64-v8a": {
+        "asset": "jniLibs/arm64-v8a/libtots.so",
+        "size": 11120008,
+        "sha256": "98a10d98d8101abf85f968bc0416f68e69d975b7de9f2c69d7546791936ecea4",
+        "elf": {
+          "class": 64,
+          "machine": 183,
+          "type": "ET_DYN",
+          "pt_load_align": 4096
+        }
+      },
+      "armeabi-v7a": {
+        "asset": "jniLibs/armeabi-v7a/libtots.so",
+        "size": 7605324,
+        "sha256": "9eb2264c2f016975cfbd3e19e636e9306f08b124251948f890cef1fd6504f62f",
+        "elf": {
+          "class": 32,
+          "machine": 40,
+          "type": "ET_DYN",
+          "pt_load_align": 4096
+        }
+      },
+      "x86_64": {
+        "asset": "jniLibs/x86_64/libtots.so",
+        "size": 12482968,
+        "sha256": "6c9f798fcd2cd3c4f893752cbc14b89c6b795d00cd0c886f9e98890f6c1f1ea8",
+        "elf": {
+          "class": 64,
+          "machine": 62,
+          "type": "ET_DYN",
+          "pt_load_align": 4096
+        }
+      }
+    },
+    "licenseHashes": {
+      "LICENSE": {
+        "size": 25102,
+        "sha256": "75d9e9b3e311c6a4c176da86ae01c85783cf433139d3c240efe208b7474a0c4e"
+      },
+      "NOTICE": {
+        "size": 1991,
+        "sha256": "61a1d03cf9e4ee2e7fdfeb941d65c2f3c10d14d7acc55b486ed0a8ad9bdcaeb8"
+      },
+      "JAZZ-SESSION-LICENSE": {
+        "size": 1082,
+        "sha256": "217b78ff1d23cf5f25912f7ebf9dd22fa887d4924bb3a8efcd8e160c0d8929bf"
+      },
+      "illegal.lst": {
+        "size": 43,
+        "sha256": "4e743101b72c8c51e0580dabfaffd8a6d3354c9e5ea7004533c2dd3914e56cd1"
+      }
+    }
   }
 }

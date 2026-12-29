@@ -44,7 +44,7 @@ android {
         jniLibs {
             // Нативные клиенты протоколов запускаются как исполняемые файлы из nativeLibraryDir.
             useLegacyPackaging = true
-            keepDebugSymbols += setOf("**/librovs.so", "**/libmimic-jorey.so")
+            keepDebugSymbols += setOf("**/librovs.so", "**/libmimic-jorey.so", "**/libtots.so")
         }
     }
 }
@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.webkit)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
@@ -118,6 +119,48 @@ val fetchRovsCore by tasks.registering {
     }
 }
 
+// Скачивает и проверяет закреплённое ядро ToTS (tots-android-multiabi.zip) в
+// app/src/main/jniLibs и лицензионные файлы в app/src/main/assets/licenses/tots.
+val fetchTotsCore by tasks.registering {
+    group = "build"
+    description = "Fetches pinned ToTS core binaries and license files"
+    val script = rootProject.file("scripts/fetch-tots-core.py")
+    val lockFile = rootProject.file("native/lock.json")
+    val targets = listOf("arm64-v8a", "armeabi-v7a", "x86_64").map {
+        layout.projectDirectory.file("src/main/jniLibs/$it/libtots.so")
+    }
+    val licenses = listOf("LICENSE", "NOTICE", "JAZZ-SESSION-LICENSE", "illegal.lst").map {
+        layout.projectDirectory.file("src/main/assets/licenses/tots/$it")
+    }
+    inputs.file(script)
+    inputs.file(lockFile)
+    outputs.files(targets + licenses)
+    doLast {
+        val python = listOf("python3", "python").firstOrNull { executable ->
+            runCatching {
+                ProcessBuilder(executable, "--version")
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                    .waitFor() == 0
+            }.getOrDefault(false)
+        } ?: error("Для загрузки ядра ToTS нужен Python 3 (python3 или python в PATH)")
+        val process = ProcessBuilder(
+            python,
+            script.absolutePath,
+            "--root",
+            rootProject.projectDir.absolutePath,
+        )
+            .directory(rootProject.projectDir)
+            .inheritIO()
+            .start()
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+            error("scripts/fetch-tots-core.py завершился с кодом $exitCode")
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(fetchRovsCore)
+    dependsOn(fetchRovsCore, fetchTotsCore)
 }

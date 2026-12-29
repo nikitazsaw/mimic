@@ -18,6 +18,7 @@ class LogRedactor(secrets: Collection<String>) {
         result = CAPTCHA_REGEX.replace(result, "CAPTCHA_RESULT|<скрыто>")
         result = ROVS_LINK_REGEX.replace(result, "rovs://***")
         result = JOREY_LINK_REGEX.replace(result, "jorey://***")
+        result = TOTS_LINK_REGEX.replace(result, "tots://***")
         result = QUERY_SECRET_REGEX.replace(result) { match ->
             "${match.groupValues[1]}=***"
         }
@@ -37,6 +38,7 @@ class LogRedactor(secrets: Collection<String>) {
         val CAPTCHA_REGEX = Regex("CAPTCHA_RESULT\\|\\S*")
         val ROVS_LINK_REGEX = Regex("rovs://\\S+", RegexOption.IGNORE_CASE)
         val JOREY_LINK_REGEX = Regex("jorey://\\S+", RegexOption.IGNORE_CASE)
+        val TOTS_LINK_REGEX = Regex("tots://\\S+", RegexOption.IGNORE_CASE)
         val QUERY_SECRET_REGEX = Regex("(?i)\\b(token|password|hashes)=([^&\\s]+)")
     }
 }

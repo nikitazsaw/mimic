@@ -18,5 +18,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             MimicRoot(viewModel = viewModel)
         }
+        val container = (application as MimicApplication).container
+        container.totsMaxBridge.attachHost(findViewById(android.R.id.content))
+    }
+
+    override fun onDestroy() {
+        val container = (application as MimicApplication).container
+        container.totsMaxBridge.detachHost()
+        super.onDestroy()
     }
 }

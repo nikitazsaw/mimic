@@ -8,7 +8,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from native_artifacts import load_lock, repo_root, rovs_dest, verify_rovs_file  # noqa: E402
+from native_artifacts import (  # noqa: E402
+    load_lock,
+    repo_root,
+    rovs_dest,
+    tots_dest,
+    tots_license_dest,
+    verify_elf_file,
+    verify_pinned_file,
+    verify_rovs_file,
+)
 
 
 def main() -> int:
@@ -29,6 +38,29 @@ def main() -> int:
                 f"[verify] {abi}: OK size={spec['size']} sha256={spec['sha256'][:12]}... "
                 f"align={spec['elf']['pt_load_align']} machine={spec['elf']['machine']}"
             )
+
+    tots = lock.get("tots")
+    if tots:
+        for abi, spec in sorted(tots["assets"].items()):
+            dest = tots_dest(root, abi)
+            if not dest.is_file():
+                failures.append(f"{dest}: file is missing")
+                continue
+            errors = verify_elf_file(dest, abi, spec, dest.read_bytes())
+            if errors:
+                failures.extend(errors)
+            else:
+                print(
+                    f"[verify] tots {abi}: OK size={spec['size']} sha256={spec['sha256'][:12]}... "
+                    f"align={spec['elf']['pt_load_align']} machine={spec['elf']['machine']}"
+                )
+        for name in tots["licenseFiles"]:
+            dest = tots_license_dest(root, name)
+            errors = verify_pinned_file(dest, tots["licenseHashes"][name])
+            if errors:
+                failures.extend(errors)
+            else:
+                print(f"[verify] tots {name}: OK")
 
     if failures:
         for error in failures:

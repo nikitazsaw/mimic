@@ -21,6 +21,9 @@ import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.rovs.RovsErrorMessages
+import app.mimic.vpn.core.tots.TotsDefaults
+import app.mimic.vpn.core.tots.TotsErrorMessages
+import app.mimic.vpn.core.tots.TotsVariant
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportFactory
 import app.mimic.vpn.core.transport.TransportStatus
@@ -149,20 +152,44 @@ class MimicVpnService : VpnService() {
                     container.profiles.load().firstOrNull { it.id == id }
                 }
                 val tunProvider = TunProvider { config -> establishTun(config) }
-                val newTransport: Transport = if (protocol == Protocol.ROVS) {
-                    if (profile == null || profile.protocol != Protocol.ROVS) {
-                        throw IOException(RovsErrorMessages.NO_PROFILE)
+                val newTransport: Transport = when (protocol) {
+                    Protocol.ROVS -> {
+                        if (profile == null || profile.protocol != Protocol.ROVS) {
+                            throw IOException(RovsErrorMessages.NO_PROFILE)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        TransportFactory.createRovs(
+                            context = this@MimicVpnService,
+                            config = profile.config,
+                            logs = logs,
+                            tunProvider = tunProvider,
+                        )
                     }
-                    StaleCoreCleaner.killStaleCores(applicationContext)
-                    TransportFactory.createRovs(
-                        context = this@MimicVpnService,
-                        config = profile.config,
-                        logs = logs,
-                        tunProvider = tunProvider,
-                    )
-                } else {
-                    val fd = establishTun(TunConfig.default())
-                    TransportFactory.create(this@MimicVpnService, protocol, fd, logs)
+
+                    Protocol.TOTS_VB_CHAT, Protocol.TOTS_VK_WORKSPACE_MAX -> {
+                        if (profile == null || profile.protocol != protocol) {
+                            throw IOException(TotsErrorMessages.NO_PROFILE)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        val variant = if (protocol == Protocol.TOTS_VB_CHAT) {
+                            TotsVariant.WB_CHAT
+                        } else {
+                            TotsVariant.VK_WORKSPACE_MAX
+                        }
+                        TransportFactory.createTots(
+                            context = this@MimicVpnService,
+                            configJson = profile.config,
+                            variant = variant,
+                            workers = TotsDefaults.WORKERS,
+                            logs = logs,
+                            tunProvider = tunProvider,
+                        )
+                    }
+
+                    else -> {
+                        val fd = establishTun(TunConfig.default())
+                        TransportFactory.create(this@MimicVpnService, protocol, fd, logs)
+                    }
                 }
                 try {
                     newTransport.start()
@@ -246,6 +273,7 @@ class MimicVpnService : VpnService() {
         }
         currentProtocol = null
         lastTunConfig = null
+        runCatching { (application as MimicApplication).container.totsMaxBridge.stop() }
     }
 
     private fun promoteToForeground(notification: Notification) {
