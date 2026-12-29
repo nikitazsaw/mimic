@@ -14,15 +14,17 @@ import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Profile
 import app.mimic.vpn.core.model.Protocol
-import app.mimic.vpn.core.model.RovsConfig
-import app.mimic.vpn.core.model.RovsProvider
+import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsLinkParser
 import app.mimic.vpn.core.vpn.MimicVpnService
 import app.mimic.vpn.core.vpn.VpnStatusStore
+import app.mimic.vpn.ui.data.LinkParseResult
 import app.mimic.vpn.ui.data.LinkParser
 import app.mimic.vpn.ui.data.ParsedLink
 import app.mimic.vpn.ui.data.ProfileConfig
 import app.mimic.vpn.ui.data.ProfileDetails
+import app.mimic.vpn.ui.data.RovsFormMapper
+import app.mimic.vpn.ui.data.RovsFormState
 import app.mimic.vpn.ui.model.HomeState
 import app.mimic.vpn.ui.model.MimicDialog
 import app.mimic.vpn.ui.model.ToastState
@@ -47,7 +49,7 @@ import java.util.Locale
 import java.util.UUID
 
 enum class AddTab { LINK, QR, MANUAL }
-enum class AddField { NAME, HOST, PORT }
+enum class AddField { NAME, HOST, PORT, SECRET, HASHES, TURN_PORT }
 enum class LogFilter { ALL, INFO, WARN, ERROR }
 enum class BusyKind { ADDING, SAVING }
 
@@ -70,6 +72,7 @@ data class AddFormState(
     val secret: String = "",
     val showSecret: Boolean = false,
     val fieldErrors: Map<AddField, String> = emptyMap(),
+    val rovs: RovsFormState = RovsFormState(),
     val busy: Boolean = false,
     val busyKind: BusyKind? = null,
     val qrScanning: Boolean = false,
@@ -208,11 +211,27 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val state = VpnStatusStore.status.value.state
         if (state == ConnectionState.Connecting || state == ConnectionState.Connected) return
         val profile = activeProfile() ?: return
+        if (profile.protocol == Protocol.ROVS) {
+            val error = rovsConnectError(profile)
+            if (error != null) {
+                logs.log("vpn", "Профиль RoVS не готов к подключению: $error", LogLevel.WARN)
+                VpnStatusStore.setError(error, Protocol.ROVS)
+                showToast(error)
+                return
+            }
+        }
         logs.log(
             "vpn",
             app.getString(R.string.log_connect_requested, profile.name, label(profile.protocol)),
         )
         MimicVpnService.start(app, profile.protocol, profile.id)
+    }
+
+    private fun rovsConnectError(profile: Profile): String? {
+        val config = runCatching { container.rovsProfiles.decode(profile.config) }.getOrElse { error ->
+            return error.message?.takeIf { it.isNotBlank() } ?: RovsErrorMessages.PROFILE_CORRUPT
+        }
+        return config.validationError()
     }
 
     fun disconnect() {
@@ -341,6 +360,11 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val profile = editId?.let { id -> profiles.value.firstOrNull { it.id == id } }
         if (profile != null) {
             val details = details(profile)
+            val rovsConfig = if (profile.protocol == Protocol.ROVS) {
+                runCatching { container.rovsProfiles.decode(profile.config) }.getOrNull()
+            } else {
+                null
+            }
             updateLocal {
                 it.copy(
                     addForm = AddFormState(
@@ -349,20 +373,28 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                         tab = AddTab.MANUAL,
                         name = profile.name,
                         protocol = profile.protocol,
-                        host = details.host,
-                        port = details.port,
+                        host = rovsConfig?.host ?: details.host,
+                        port = rovsConfig?.peerPort?.toString() ?: details.port,
+                        secret = rovsConfig?.password.orEmpty(),
+                        rovs = rovsConfig?.let(RovsFormMapper::fromConfig) ?: RovsFormState(),
                     ),
                     addProtocolSheetOpen = false,
                 )
             }
         } else {
+            val defaultProto = defaultProtocol.value
             updateLocal {
                 it.copy(
                     addForm = AddFormState(
                         sessionActive = true,
                         editingId = null,
                         tab = AddTab.LINK,
-                        protocol = defaultProtocol.value,
+                        protocol = defaultProto,
+                        port = if (defaultProto == Protocol.ROVS) {
+                            RovsFormMapper.DEFAULT_PORT.toString()
+                        } else {
+                            ""
+                        },
                     ),
                     addProtocolSheetOpen = false,
                 )
@@ -412,17 +444,49 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAddSecret(value: String) {
-        updateLocal { it.copy(addForm = it.addForm.copy(secret = value)) }
+        updateLocal {
+            it.copy(
+                addForm = it.addForm.copy(
+                    secret = value,
+                    fieldErrors = it.addForm.fieldErrors - AddField.SECRET,
+                ),
+            )
+        }
     }
 
     fun toggleAddSecretVisible() {
         updateLocal { it.copy(addForm = it.addForm.copy(showSecret = !it.addForm.showSecret)) }
     }
 
-    fun pickAddProtocol(protocol: Protocol) {
+    fun updateRovsForm(transform: (RovsFormState) -> RovsFormState) {
+        val form = local.value.addForm
+        if (form.busy) return
         updateLocal {
             it.copy(
-                addForm = it.addForm.copy(protocol = protocol),
+                addForm = it.addForm.copy(
+                    rovs = transform(it.addForm.rovs),
+                    fieldErrors = it.addForm.fieldErrors -
+                        AddField.HASHES - AddField.TURN_PORT - AddField.SECRET - AddField.HOST - AddField.PORT,
+                ),
+            )
+        }
+    }
+
+    fun pickAddProtocol(protocol: Protocol) {
+        updateLocal {
+            val form = it.addForm
+            val rovsPort = RovsFormMapper.DEFAULT_PORT.toString()
+            val port = if (protocol == Protocol.ROVS && (form.port.isBlank() || form.port == "443")) {
+                rovsPort
+            } else {
+                form.port
+            }
+            it.copy(
+                addForm = form.copy(
+                    protocol = protocol,
+                    port = port,
+                    fieldErrors = emptyMap(),
+                ),
                 addProtocolSheetOpen = false,
             )
         }
@@ -444,15 +508,21 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         if (newValue == old) return
         updateLocal { it.copy(addForm = it.addForm.copy(link = newValue, linkError = null)) }
         if (newValue.isBlank()) return
-        val parsed = LinkParser.parse(newValue)
-        if (parsed != null) {
-            addLinkProfile(newValue, parsed)
-            return
-        }
-        val inserted = newValue.length - old.length
-        if (inserted >= 2) {
-            updateLocal {
-                it.copy(addForm = it.addForm.copy(linkError = app.getString(R.string.add_link_error)))
+        // При ручном наборе профиль не сохраняется автоматически: пользователь
+        // нажимает «Добавить профиль», когда ссылка введена целиком.
+        when (val result = LinkParser.parseDetailed(newValue)) {
+            is LinkParseResult.Valid -> Unit
+            is LinkParseResult.Invalid -> {
+                val inserted = newValue.length - old.length
+                if (inserted >= 2) {
+                    updateLocal {
+                        it.copy(
+                            addForm = it.addForm.copy(
+                                linkError = result.message ?: app.getString(R.string.add_link_error),
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -479,23 +549,48 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         updateLocal { it.copy(addForm = it.addForm.copy(link = text, linkError = null)) }
-        val parsed = LinkParser.parse(text)
-        if (parsed != null) {
-            addLinkProfile(text, parsed)
-        } else {
-            updateLocal {
-                it.copy(addForm = it.addForm.copy(linkError = app.getString(R.string.add_link_error)))
+        when (val result = LinkParser.parseDetailed(text)) {
+            is LinkParseResult.Valid -> {
+                if (canAutoAddLink(result.parsed)) {
+                    addLinkProfile(text, result.parsed)
+                } else {
+                    updateLocal {
+                        it.copy(
+                            addForm = it.addForm.copy(
+                                linkError = app.getString(R.string.add_link_error_incomplete),
+                            ),
+                        )
+                    }
+                }
+            }
+
+            is LinkParseResult.Invalid -> updateLocal {
+                it.copy(
+                    addForm = it.addForm.copy(
+                        linkError = result.message ?: app.getString(R.string.add_link_error),
+                    ),
+                )
             }
         }
+    }
+
+    private fun canAutoAddLink(parsed: ParsedLink): Boolean {
+        val host = parsed.host.trim()
+        return parsed.port.isNotEmpty() ||
+            host.contains('.') ||
+            host.startsWith("[") ||
+            host.isEmpty()
     }
 
     fun submitLink() {
         val form = local.value.addForm
         if (form.busy || !form.sessionActive) return
-        val parsed = LinkParser.parse(form.link)
-        if (parsed == null) {
+        val result = LinkParser.parseDetailed(form.link)
+        if (result !is LinkParseResult.Valid) {
+            val message = (result as? LinkParseResult.Invalid)?.message
+                ?: app.getString(R.string.add_link_error)
             updateLocal {
-                it.copy(addForm = it.addForm.copy(linkError = app.getString(R.string.add_link_error)))
+                it.copy(addForm = it.addForm.copy(linkError = message))
             }
             return
         }
@@ -511,7 +606,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         addJob?.cancel()
         addJob = viewModelScope.launch {
             delay(ADD_DELAY_MS)
-            addLinkProfile(form.link, parsed)
+            addLinkProfile(form.link, result.parsed)
         }
     }
 
@@ -522,18 +617,22 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         if (form.name.trim().isEmpty()) {
             errors[AddField.NAME] = app.getString(R.string.add_err_name)
         }
-        val host = form.host.trim()
-        if (host.isEmpty()) {
-            errors[AddField.HOST] = app.getString(R.string.add_err_host_empty)
-        } else if (host.any { it.isWhitespace() }) {
-            errors[AddField.HOST] = app.getString(R.string.add_err_host_spaces)
-        }
-        val portText = form.port.trim()
-        val portNumber = portText.toIntOrNull()
-        if (portText.isEmpty()) {
-            errors[AddField.PORT] = app.getString(R.string.add_err_port_empty)
-        } else if (portNumber == null || portNumber !in 1..65535) {
-            errors[AddField.PORT] = app.getString(R.string.add_err_port_range)
+        if (form.protocol == Protocol.ROVS) {
+            errors.putAll(RovsFormMapper.validate(form.host, form.port, form.secret, form.rovs))
+        } else {
+            val host = form.host.trim()
+            if (host.isEmpty()) {
+                errors[AddField.HOST] = app.getString(R.string.add_err_host_empty)
+            } else if (host.any { it.isWhitespace() }) {
+                errors[AddField.HOST] = app.getString(R.string.add_err_host_spaces)
+            }
+            val portText = form.port.trim()
+            val portNumber = portText.toIntOrNull()
+            if (portText.isEmpty()) {
+                errors[AddField.PORT] = app.getString(R.string.add_err_port_empty)
+            } else if (portNumber == null || portNumber !in 1..65535) {
+                errors[AddField.PORT] = app.getString(R.string.add_err_port_range)
+            }
         }
         if (errors.isNotEmpty()) {
             updateLocal { it.copy(addForm = it.addForm.copy(fieldErrors = errors)) }
@@ -552,7 +651,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         addJob?.cancel()
         addJob = viewModelScope.launch {
             delay(ADD_DELAY_MS)
-            finishManual(form, host, portNumber!!.toString())
+            finishManual(form)
         }
     }
 
@@ -680,11 +779,26 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val protocol = parsed.protocol
         val name = parsed.name ?: app.getString(R.string.profile_import_name, label(protocol))
         val storedConfig = if (protocol == Protocol.ROVS) {
-            runCatching { container.rovsProfiles.normalizeForStorage(raw) }
-                .onFailure {
-                    logs.log("store", "Не удалось разобрать ссылку RoVS: ${it.message}", LogLevel.WARN)
+            val link = parsed.rovs
+            if (link == null) {
+                updateLocal {
+                    it.copy(addForm = it.addForm.copy(linkError = app.getString(R.string.add_err_rovs_link)))
                 }
-                .getOrElse { raw.trim() }
+                return
+            }
+            val encoded = runCatching { container.rovsProfiles.encode(link.toConfig()) }
+            val config = encoded.getOrNull()
+            if (config == null) {
+                logs.log(
+                    "store",
+                    "Не удалось сохранить профиль RoVS: ${encoded.exceptionOrNull()?.message}",
+                    LogLevel.WARN,
+                )
+                resetAddBusy()
+                showToast(app.getString(R.string.add_err_rovs_save))
+                return
+            }
+            config
         } else {
             raw.trim()
         }
@@ -698,51 +812,13 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         addProfileInternal(profile, app.getString(R.string.toast_profile_added, name))
     }
 
-    private fun encodeManualRovsConfig(host: String, port: String, secret: String): String {
-        val config = RovsConfig(
-            host = host,
-            peerPort = port.toIntOrNull() ?: 0,
-            password = secret,
-            provider = RovsProvider.VK_WORKSPACE,
-        )
-        return container.rovsProfiles.encode(config)
-    }
-
-    private fun finishManual(form: AddFormState, host: String, port: String) {
+    private fun finishManual(form: AddFormState) {
         val name = form.name.trim()
         val editingId = form.editingId
         if (editingId != null) {
             val existing = profiles.value.firstOrNull { it.id == editingId }
             if (existing != null) {
-                val oldDetails = details(existing)
-                val newDetails = oldDetails.copy(
-                    host = host,
-                    port = port,
-                    secret = if (form.secret.isNotBlank()) form.secret else oldDetails.secret,
-                )
-                val updatedConfig = if (form.protocol == Protocol.ROVS) {
-                    val existingRovs = runCatching { container.rovsProfiles.decode(existing.config) }.getOrNull()
-                    val updatedRovs = if (existingRovs != null) {
-                        existingRovs.copy(
-                            host = host,
-                            peerPort = port.toIntOrNull() ?: existingRovs.peerPort,
-                            password = if (form.secret.isNotBlank()) form.secret else existingRovs.password,
-                        )
-                    } else {
-                        RovsConfig(
-                            host = host,
-                            peerPort = port.toIntOrNull() ?: 0,
-                            password = form.secret,
-                            provider = RovsProvider.VK_WORKSPACE,
-                        )
-                    }
-                    runCatching { container.rovsProfiles.encode(updatedRovs) }
-                        .getOrElse {
-                            ProfileConfig.encode(newDetails.host, newDetails.port, newDetails.note, newDetails.secret)
-                        }
-                } else {
-                    ProfileConfig.encode(newDetails.host, newDetails.port, newDetails.note, newDetails.secret)
-                }
+                val updatedConfig = buildConfigForForm(form, existing) ?: return
                 val updatedProfile = existing.copy(
                     name = name,
                     protocol = form.protocol,
@@ -758,13 +834,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
         }
-        val note = if (form.secret.isNotBlank()) app.getString(R.string.profile_note_has_password) else ""
-        val storedConfig = if (form.protocol == Protocol.ROVS) {
-            runCatching { encodeManualRovsConfig(host, port, form.secret) }
-                .getOrElse { ProfileConfig.encode(host, port, note, form.secret) }
-        } else {
-            ProfileConfig.encode(host, port, note, form.secret)
-        }
+        val storedConfig = buildConfigForForm(form, existing = null) ?: return
         val profile = Profile(
             id = UUID.randomUUID().toString(),
             name = name,
@@ -773,6 +843,47 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             createdAt = System.currentTimeMillis(),
         )
         addProfileInternal(profile, app.getString(R.string.toast_profile_added, name))
+    }
+
+    /**
+     * Собирает Profile.config из формы: для RoVS — шифрованный JSON RovsConfig,
+     * для остальных протоколов — JSON ui.data.ProfileConfig. При ошибке шифрования
+     * показывает сообщение и возвращает null.
+     */
+    private fun buildConfigForForm(form: AddFormState, existing: Profile?): String? {
+        val host = form.host.trim()
+        val port = form.port.trim()
+        if (form.protocol == Protocol.ROVS) {
+            val base = if (existing?.protocol == Protocol.ROVS) {
+                runCatching { container.rovsProfiles.decode(existing.config) }.getOrNull()
+            } else {
+                null
+            }
+            val config = RovsFormMapper.toConfig(host, port, form.secret, form.rovs, base)
+            val encoded = runCatching { container.rovsProfiles.encode(config) }
+            val stored = encoded.getOrNull()
+            if (stored == null) {
+                logs.log(
+                    "store",
+                    "Не удалось сохранить профиль RoVS: ${encoded.exceptionOrNull()?.message}",
+                    LogLevel.WARN,
+                )
+                resetAddBusy()
+                showToast(app.getString(R.string.add_err_rovs_save))
+                return null
+            }
+            return stored
+        }
+        val oldDetails = existing?.let(::details)
+        val secret = form.secret.ifBlank { oldDetails?.secret.orEmpty() }
+        val note = if (secret.isNotBlank()) app.getString(R.string.profile_note_has_password) else ""
+        return ProfileConfig.encode(host, port, note, secret)
+    }
+
+    private fun resetAddBusy() {
+        updateLocal {
+            it.copy(addForm = it.addForm.copy(busy = false, busyKind = null))
+        }
     }
 
     private fun addProfileInternal(profile: Profile, toastText: String) {

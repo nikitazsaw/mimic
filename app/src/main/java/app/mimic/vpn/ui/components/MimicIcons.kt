@@ -69,6 +69,9 @@ object MimicIcons {
     val Plus: ImageVector by lazy {
         buildVector("Plus", specs = listOf(stroke("M12 5v14M5 12h14", 2.2f)))
     }
+    val Minus: ImageVector by lazy {
+        buildVector("Minus", specs = listOf(stroke("M5 12h14", 2.2f)))
+    }
     val Close: ImageVector by lazy {
         buildVector("Close", specs = listOf(stroke("M6 6l12 12M18 6 6 18", 2f)))
     }
