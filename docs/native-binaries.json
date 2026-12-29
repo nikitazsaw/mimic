@@ -1,0 +1,99 @@
+{
+  "generated": "2026-12-29",
+  "mimic": {
+    "repo": "https://github.com/nikitazsaw/mimic",
+    "applicationId": "app.mimic.vpn",
+    "minSdk": 26,
+    "abis": ["arm64-v8a", "armeabi-v7a", "x86_64"]
+  },
+  "rovs": {
+    "upstream": "https://github.com/Endlad2/RoVS",
+    "releaseTag": "2026.12.24.13.50.49",
+    "commit": "3595de7483463b8bb47e90e4eeca8b8475d6f562",
+    "publishedAt": "2026-12-24T14:10:41Z",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "installAs": "app/src/main/jniLibs/<abi>/librovs.so",
+    "assets": {
+      "arm64-v8a": {
+        "asset": "libclient-android-arm64-v8a.so",
+        "size": 9495248,
+        "sha256": "bc820183910d4417745e60210fe4a74c0284b158f95d237db4e16dab506cd839",
+        "url": "https://github.com/Endlad2/RoVS/releases/download/2026.12.24.13.50.49/libclient-android-arm64-v8a.so",
+        "elf": {"class": 64, "machine": 183, "type": "ET_DYN", "interp": "/system/bin/linker64", "pt_load_align": 16384, "needed": ["libdl.so", "libm.so", "libc.so"]}
+      },
+      "armeabi-v7a": {
+        "asset": "libclient-android-armeabi-v7a.so",
+        "size": 6943112,
+        "sha256": "91cffecd2f33d2bfb6b3a4aa0d57fae3abd26ce426461a258ebca7a8a3cef5a8",
+        "url": "https://github.com/Endlad2/RoVS/releases/download/2026.12.24.13.50.49/libclient-android-armeabi-v7a.so"
+      },
+      "x86_64": {
+        "asset": "libclient-android-x86_64.so",
+        "size": 11152416,
+        "sha256": "a4b9df601e5cac180038c11b7a32aab48e51505edc8a52e78b31fc56a0d20a18",
+        "url": "https://github.com/Endlad2/RoVS/releases/download/2026.12.24.13.50.49/libclient-android-x86_64.so"
+      }
+    },
+    "tun": {
+      "handoff": "push (child listens on --tun-uds abstract socket; app connects and sends fd via SCM_RIGHTS)",
+      "mtu": 1040,
+      "tunconf": "TUNCONF:<client-ip>:<dns>[:<suffix>]",
+      "passwordVia": "env ROVS_PASSWORD",
+      "eventsEnv": "ROVS_EVENTS=1",
+      "stdinMustStayOpen": true,
+      "stop": "write STOP\\n then close stdin"
+    }
+  },
+  "jorey": {
+    "upstream": "https://github.com/Endlad2/Jorey",
+    "commit": "669a2a06e6ab46ba4edd5e01ca63ca5fb659be75",
+    "version": "0.1.0",
+    "license": "no LICENSE file in upstream repo (all rights reserved by default); attribute + provenance, do not relicense",
+    "wrapper": {
+      "crate": "mimic-jorey",
+      "path": "native/jorey",
+      "derivedFrom": "LaLune Core/Jorey (Apache-2.0, Copyright 2026 The LaLune Project Authors)",
+      "installAs": "app/src/main/jniLibs/<abi>/libmimic-jorey.so",
+      "dependencies": {
+        "jorey": {"git": "https://github.com/Endlad2/Jorey.git", "rev": "669a2a06e6ab46ba4edd5e01ca63ca5fb659be75", "default-features": false, "features": ["ios-ffi"]},
+        "tun2proxy": "=0.8.6",
+        "tun": "0.8.14 (features: async)",
+        "nix": "0.31 (features: socket, uio; android only)",
+        "tokio": "1 (rt-multi-thread, macros, net, time, io-util)",
+        "serde_json": "1",
+        "base64": "0.22",
+        "anyhow": "1"
+      },
+      "build": {
+        "ndk": "27.0.12077973",
+        "apiLevel": 24,
+        "targets": ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"],
+        "rustcArgs": ["-C", "link-arg=$(clang --print-libgcc-file-name)", "-C", "link-arg=-Wl,-z,max-page-size=16384"],
+        "ciHostPackages": ["gcc-multilib"],
+        "notes": ["LuaJIT vendored build uses make; symlink NDK to short path without spaces", "strip = true"]
+      },
+      "handoff": "pull (app LocalServerSocket on abstract name; child connects, app sends fd via SCM_RIGHTS)",
+      "argv": ["<abstract-socket-name>"],
+      "stdin": "one line jorey://... (<=32768 payload); keep open; EOF cancels",
+      "readyLine": "JOREY_TUN_READY android",
+      "checkMode": "--check -> JOREY_PROXY_READY",
+      "tun2proxy": {"mtu": 1400, "proxy": "socks5://127.0.0.1:<ephemeral>", "dns": "OverTcp", "dns_addr": "1.1.1.1", "ipv6_enabled": false},
+      "tun": {"address": "10.66.67.12/32", "routes": ["0.0.0.0/0", "1.1.1.1/32"], "dns": ["1.1.1.1"], "mtu": 1400, "disallowOwnPackage": true},
+      "limitations": ["TCP only (SOCKS5 CONNECT); UDP/QUIC not tunneled", "SOCKS listener is loopback, no-auth, ephemeral port while connected"]
+    },
+    "link": {
+      "scheme": "jorey://",
+      "encoding": "base64url (unpadded preferred; padded accepted), max payload 32768",
+      "json": {
+        "version": 1,
+        "wss": "IP:port",
+        "https": "IP:port",
+        "tlsName": "string",
+        "caPem": "PEM string",
+        "seed": "string",
+        "clientId": "32 hex, optional",
+        "psk": "64 hex"
+      }
+    }
+  }
+}

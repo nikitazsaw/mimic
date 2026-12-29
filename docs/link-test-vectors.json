@@ -1,0 +1,205 @@
+{
+  "generated": "2026-12-29",
+  "notes": "RoVS vectors mirror app/src/main/java/rovs/censorship/ru/ui/legacy/utils/UiUtils.kt parseRovsLink(); Jorey vectors mirror jorey:// format from Endlad2/Jorey src/cli.rs + LaLune Backend.kt.",
+  "rovs": [
+    {
+      "name": "v2_vk_calls_hashes_plus_separator",
+      "link": "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=s3cret%2Bpw&provider=vk_calls&hashes=a1b2c3d4e5f60718293a4b5c6d7e8f90+11223344556677889900aabbccddeeff&power=20",
+      "valid": true,
+      "expect": {
+        "host": "203.0.113.7",
+        "peerPort": 46000,
+        "password": "s3cret+pw",
+        "provider": "vk_calls",
+        "hashes": [
+          "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "11223344556677889900aabbccddeeff"
+        ],
+        "vkAccessToken": "",
+        "power": 20
+      }
+    },
+    {
+      "name": "v2_vk_workspace_workers",
+      "link": "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=s3cret&provider=vk_workspace&workers=30",
+      "valid": true,
+      "expect": {
+        "host": "203.0.113.7",
+        "peerPort": 46000,
+        "password": "s3cret",
+        "provider": "vk_workspace",
+        "hashes": [],
+        "vkAccessToken": "",
+        "power": 30
+      }
+    },
+    {
+      "name": "legacy_password_at_host_port",
+      "link": "rovs://s3cret@203.0.113.7:46000",
+      "valid": true,
+      "expect": {
+        "host": "203.0.113.7",
+        "peerPort": 46000,
+        "password": "s3cret",
+        "provider": null,
+        "hashes": [],
+        "vkAccessToken": "",
+        "power": null
+      }
+    },
+    {
+      "name": "encrypted_v2_rovs_key",
+      "link": "rovs://AAECAwQFBgcICQoLhjjIZe5i5MV84FiwM3FdSuHVcr1QFvJXz-Km7Hv8NqizKWQWtwRJH9i-rxXulga4cpktzgvBWr59cNU5jtxIMqSu4Bz2i6US0FzGJRbdnIs1DeNBL3v44S2gXCkc5j9T5iWctAKbpVldj3Ns8iezx1BBGbe0K90uDV6DTVfcWzsvqS80LvrT2TKK0wd82j2txIP7BrknSJzsU7M8aDqolZwO",
+      "valid": true,
+      "expect": {
+        "host": "203.0.113.7",
+        "peerPort": 46000,
+        "password": "s3cret",
+        "provider": "vk_calls",
+        "hashes": [
+          "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "11223344556677889900aabbccddeeff"
+        ],
+        "vkAccessToken": "",
+        "power": null
+      }
+    },
+    {
+      "name": "encrypted_legacy_csqtt_key",
+      "link": "rovs://AAECAwQFBgcICQoLjT51rGL2aEh-IQJy3oW6fRKxn4wos9vOeuuwAYksRHufKKeaBo-9_A",
+      "valid": true,
+      "expect": {
+        "host": "203.0.113.7",
+        "peerPort": 46000,
+        "password": "s3cret",
+        "provider": null,
+        "hashes": [],
+        "vkAccessToken": "",
+        "power": null
+      }
+    },
+    {
+      "name": "encrypted_query_without_connect_prefix",
+      "link": "rovs://AAECAwQFBgcICQoLk2qULeNu444371qldS4AD-3UbLlYVrkDjOy87W28Y-uxdSNT8FsLXZWs7wXrnABylmZKgNyKMxDA4ziz4RcZ",
+      "valid": true,
+      "expect": {
+        "host": "203.0.113.7",
+        "peerPort": 46000,
+        "password": "s3cret",
+        "provider": null,
+        "hashes": [],
+        "vkAccessToken": "",
+        "power": null
+      }
+    },
+    {
+      "name": "reject_localhost_host",
+      "link": "rovs://connect?v=2&host=127.0.0.1&peer=46000&password=x",
+      "valid": false
+    },
+    {
+      "name": "reject_bad_provider",
+      "link": "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=x&provider=other",
+      "valid": false
+    },
+    {
+      "name": "reject_hashes_and_token_together",
+      "link": "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=x&hashes=a1b2c3d4e5f60718293a4b5c6d7e8f90&token=abcdef0123456789",
+      "valid": false
+    },
+    {
+      "name": "reject_workspace_without_password",
+      "link": "rovs://connect?v=2&host=203.0.113.7&peer=46000&provider=vk_workspace",
+      "valid": false
+    },
+    {
+      "name": "reject_duplicate_key",
+      "link": "rovs://connect?v=2&host=203.0.113.7&host=203.0.113.8&peer=46000&password=x",
+      "valid": false
+    },
+    {
+      "name": "reject_bad_port",
+      "link": "rovs://connect?v=2&host=203.0.113.7&peer=70000&password=x",
+      "valid": false
+    },
+    {
+      "name": "reject_wrong_version",
+      "link": "rovs://connect?v=1&host=203.0.113.7&peer=46000&password=x",
+      "valid": false
+    },
+    {
+      "name": "reject_short_hash",
+      "link": "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=x&hashes=short",
+      "valid": false
+    },
+    {
+      "name": "reject_garbage_payload",
+      "link": "rovs://not-base64-not-encrypted",
+      "valid": false
+    }
+  ],
+  "jorey": [
+    {
+      "name": "full_link_unpadded",
+      "link": "jorey://eyJ2ZXJzaW9uIjoxLCJ3c3MiOiIyMDMuMC4xMTMuMTA6NDE0MSIsImh0dHBzIjoiMjAzLjAuMTEzLjEwOjQxNDIiLCJ0bHNOYW1lIjoiam9yZXkuZXhhbXBsZS50ZXN0IiwiY2FQZW0iOiItLS0tLUJFR0lOIENFUlRJRklDQVRFLS0tLS1cbk1JSUJJakFOQmdrcWhraUc5dzBCQVFFRkFBT0NBUThBTUlJQkNnS0NBUUVBMFRFU1RURVNUVEVTVFRFU1RURVNUXG4tLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tXG4iLCJzZWVkIjoibHVuYS10ZXN0LXNlZWQiLCJjbGllbnRJZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwicHNrIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9",
+      "valid": true,
+      "expect": {
+        "version": 1,
+        "wss": "203.0.113.10:4141",
+        "https": "203.0.113.10:4142",
+        "tlsName": "jorey.example.test",
+        "seed": "luna-test-seed",
+        "clientId": "0123456789abcdef0123456789abcdef",
+        "psk": "abababababababababababababababababababababababababababababababab"
+      }
+    },
+    {
+      "name": "full_link_padded",
+      "link": "jorey://eyJ2ZXJzaW9uIjoxLCJ3c3MiOiIyMDMuMC4xMTMuMTA6NDE0MSIsImh0dHBzIjoiMjAzLjAuMTEzLjEwOjQxNDIiLCJ0bHNOYW1lIjoiam9yZXkuZXhhbXBsZS50ZXN0IiwiY2FQZW0iOiItLS0tLUJFR0lOIENFUlRJRklDQVRFLS0tLS1cbk1JSUJJakFOQmdrcWhraUc5dzBCQVFFRkFBT0NBUThBTUlJQkNnS0NBUUVBMFRFU1RURVNUVEVTVFRFU1RURVNUXG4tLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tXG4iLCJzZWVkIjoibHVuYS10ZXN0LXNlZWQiLCJjbGllbnRJZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwicHNrIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9",
+      "valid": true,
+      "expect": {
+        "version": 1,
+        "wss": "203.0.113.10:4141",
+        "https": "203.0.113.10:4142",
+        "tlsName": "jorey.example.test",
+        "seed": "luna-test-seed",
+        "clientId": "0123456789abcdef0123456789abcdef",
+        "psk": "abababababababababababababababababababababababababababababababab"
+      }
+    },
+    {
+      "name": "link_without_client_id",
+      "link": "jorey://eyJ2ZXJzaW9uIjoxLCJ3c3MiOiIyMDMuMC4xMTMuMTA6NDE0MSIsImh0dHBzIjoiMjAzLjAuMTEzLjEwOjQxNDIiLCJ0bHNOYW1lIjoiam9yZXkuZXhhbXBsZS50ZXN0IiwiY2FQZW0iOiItLS0tLUJFR0lOIENFUlRJRklDQVRFLS0tLS1cbk1JSUJJakFOQmdrcWhraUc5dzBCQVFFRkFBT0NBUThBTUlJQkNnS0NBUUVBMFRFU1RURVNUVEVTVFRFU1RURVNUXG4tLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tXG4iLCJzZWVkIjoibHVuYS10ZXN0LXNlZWQiLCJwc2siOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0",
+      "valid": true,
+      "expect": {
+        "version": 1,
+        "wss": "203.0.113.10:4141",
+        "https": "203.0.113.10:4142",
+        "tlsName": "jorey.example.test",
+        "seed": "luna-test-seed",
+        "clientId": null,
+        "psk": "abababababababababababababababababababababababababababababababab"
+      }
+    },
+    {
+      "name": "reject_version_2",
+      "link": "jorey://eyJ2ZXJzaW9uIjoyLCJ3c3MiOiIyMDMuMC4xMTMuMTA6NDE0MSIsImh0dHBzIjoiMjAzLjAuMTEzLjEwOjQxNDIiLCJ0bHNOYW1lIjoiam9yZXkuZXhhbXBsZS50ZXN0IiwiY2FQZW0iOiItLS0tLUJFR0lOIENFUlRJRklDQVRFLS0tLS1cbk1JSUJJakFOQmdrcWhraUc5dzBCQVFFRkFBT0NBUThBTUlJQkNnS0NBUUVBMFRFU1RURVNUVEVTVFRFU1RURVNUXG4tLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tXG4iLCJzZWVkIjoibHVuYS10ZXN0LXNlZWQiLCJjbGllbnRJZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwicHNrIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9",
+      "valid": false
+    },
+    {
+      "name": "reject_bad_psk_hex",
+      "link": "jorey://eyJ2ZXJzaW9uIjoxLCJ3c3MiOiIyMDMuMC4xMTMuMTA6NDE0MSIsImh0dHBzIjoiMjAzLjAuMTEzLjEwOjQxNDIiLCJ0bHNOYW1lIjoiam9yZXkuZXhhbXBsZS50ZXN0IiwiY2FQZW0iOiItLS0tLUJFR0lOIENFUlRJRklDQVRFLS0tLS1cbk1JSUJJakFOQmdrcWhraUc5dzBCQVFFRkFBT0NBUThBTUlJQkNnS0NBUUVBMFRFU1RURVNUVEVTVFRFU1RURVNUXG4tLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tXG4iLCJzZWVkIjoibHVuYS10ZXN0LXNlZWQiLCJjbGllbnRJZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwicHNrIjoienp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6eiJ9",
+      "valid": false
+    },
+    {
+      "name": "reject_garbage_base64",
+      "link": "jorey://!!!notbase64!!!",
+      "valid": false
+    },
+    {
+      "name": "reject_empty",
+      "link": "jorey://",
+      "valid": false
+    }
+  ]
+}
