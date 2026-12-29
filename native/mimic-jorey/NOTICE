@@ -1,0 +1,20 @@
+mimic-jorey
+Copyright 2026 The Mimic Project Authors (https://github.com/nikitazsaw/mimic)
+
+This product includes software derived from the LaLune project's Core/Jorey
+wrapper (Apache-2.0, Copyright 2026 The LaLune Project Authors).
+
+Third-party components vendored in this directory (see vendor/ for the
+verbatim sources and their own license files):
+
+- jorey (https://github.com/Endlad2/Jorey, rev
+  669a2a06e6ab46ba4edd5e01ca63ca5fb659be75, version 0.1.0): vendored
+  verbatim for build reproducibility. The upstream repository publishes no
+  LICENSE file; all rights remain with the upstream authors. Vendoring is
+  provenance pinning, not relicensing.
+
+- tun2proxy 0.8.6 (https://github.com/tun2proxy/tun2proxy): vendored
+  verbatim from crates.io; MIT license (see vendor/tun2proxy/LICENSE).
+
+Transitive Rust dependencies are resolved from crates.io at build time and
+pinned in Cargo.lock.

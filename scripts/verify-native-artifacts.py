@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Verify native protocol cores in app/src/main/jniLibs against native/lock.json."""
+"""Verify native protocol cores in app/src/main/jniLibs against native/lock.json.
+
+With --jorey-dist DIR, also checks freshly built jorey binaries staged as
+DIR/<abi>/libmimic-jorey.so (used by the CI jorey-core job).
+"""
 
 from __future__ import annotations
 
@@ -9,12 +13,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from native_artifacts import (  # noqa: E402
+    jorey_dest,
     load_lock,
     repo_root,
     rovs_dest,
     tots_dest,
     tots_license_dest,
     verify_elf_file,
+    verify_jorey_file,
     verify_pinned_file,
     verify_rovs_file,
 )
@@ -23,6 +29,11 @@ from native_artifacts import (  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=None, help="repository root (default: parent of scripts/)")
+    parser.add_argument(
+        "--jorey-dist",
+        default=None,
+        help="directory with freshly built jorey binaries (<abi>/libmimic-jorey.so)",
+    )
     args = parser.parse_args()
 
     root = repo_root(args.root)
@@ -61,6 +72,34 @@ def main() -> int:
                 failures.extend(errors)
             else:
                 print(f"[verify] tots {name}: OK")
+
+    jorey_assets = lock.get("jorey", {}).get("assets")
+    if jorey_assets:
+        for abi, spec in sorted(jorey_assets.items()):
+            dest = jorey_dest(root, abi)
+            errors = verify_jorey_file(dest, abi, spec)
+            if errors:
+                failures.extend(errors)
+            else:
+                print(
+                    f"[verify] jorey {abi}: OK size={spec['size']} sha256={spec['sha256'][:12]}... "
+                    f"align={spec['elf']['pt_load_align']} machine={spec['elf']['machine']}"
+                )
+    else:
+        print("[verify] jorey: SHA-256 not pinned in native/lock.json yet — skipped")
+
+    if args.jorey_dist:
+        dist_root = Path(args.jorey_dist)
+        if jorey_assets:
+            for abi, spec in sorted(jorey_assets.items()):
+                staged = dist_root / abi / "libmimic-jorey.so"
+                errors = verify_jorey_file(staged, abi, spec)
+                if errors:
+                    failures.extend(errors)
+                else:
+                    print(f"[verify] jorey-dist {abi}: OK")
+        else:
+            print("[verify] jorey-dist: nothing pinned to compare against — skipped")
 
     if failures:
         for error in failures:

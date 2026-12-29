@@ -51,12 +51,12 @@
     "license": "no LICENSE file in upstream repo (all rights reserved by default); attribute + provenance, do not relicense",
     "wrapper": {
       "crate": "mimic-jorey",
-      "path": "native/jorey",
+      "path": "native/mimic-jorey",
       "derivedFrom": "LaLune Core/Jorey (Apache-2.0, Copyright 2026 The LaLune Project Authors)",
       "installAs": "app/src/main/jniLibs/<abi>/libmimic-jorey.so",
       "dependencies": {
-        "jorey": {"git": "https://github.com/Endlad2/Jorey.git", "rev": "669a2a06e6ab46ba4edd5e01ca63ca5fb659be75", "default-features": false, "features": ["ios-ffi"]},
-        "tun2proxy": "=0.8.6",
+        "jorey": {"vendored": "vendor/jorey (rev 669a2a06e6ab46ba4edd5e01ca63ca5fb659be75)", "default-features": false, "features": ["ios-ffi"]},
+        "tun2proxy": {"vendored": "vendor/tun2proxy (crates.io 0.8.6, MIT)"},
         "tun": "0.8.14 (features: async)",
         "nix": "0.31 (features: socket, uio; android only)",
         "tokio": "1 (rt-multi-thread, macros, net, time, io-util)",
