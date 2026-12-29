@@ -4,7 +4,11 @@
     "repo": "https://github.com/nikitazsaw/mimic",
     "applicationId": "app.mimic.vpn",
     "minSdk": 26,
-    "abis": ["arm64-v8a", "armeabi-v7a", "x86_64"]
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86_64"
+    ]
   },
   "rovs": {
     "upstream": "https://github.com/Endlad2/RoVS",
@@ -19,7 +23,18 @@
         "size": 9495248,
         "sha256": "bc820183910d4417745e60210fe4a74c0284b158f95d237db4e16dab506cd839",
         "url": "https://github.com/Endlad2/RoVS/releases/download/2026.12.24.13.50.49/libclient-android-arm64-v8a.so",
-        "elf": {"class": 64, "machine": 183, "type": "ET_DYN", "interp": "/system/bin/linker64", "pt_load_align": 16384, "needed": ["libdl.so", "libm.so", "libc.so"]}
+        "elf": {
+          "class": 64,
+          "machine": 183,
+          "type": "ET_DYN",
+          "interp": "/system/bin/linker64",
+          "pt_load_align": 16384,
+          "needed": [
+            "libdl.so",
+            "libm.so",
+            "libc.so"
+          ]
+        }
       },
       "armeabi-v7a": {
         "asset": "libclient-android-armeabi-v7a.so",
@@ -55,8 +70,16 @@
       "derivedFrom": "LaLune Core/Jorey (Apache-2.0, Copyright 2026 The LaLune Project Authors)",
       "installAs": "app/src/main/jniLibs/<abi>/libmimic-jorey.so",
       "dependencies": {
-        "jorey": {"vendored": "vendor/jorey (rev 669a2a06e6ab46ba4edd5e01ca63ca5fb659be75)", "default-features": false, "features": ["ios-ffi"]},
-        "tun2proxy": {"vendored": "vendor/tun2proxy (crates.io 0.8.6, MIT)"},
+        "jorey": {
+          "vendored": "vendor/jorey (rev 669a2a06e6ab46ba4edd5e01ca63ca5fb659be75)",
+          "default-features": false,
+          "features": [
+            "ios-ffi"
+          ]
+        },
+        "tun2proxy": {
+          "vendored": "vendor/tun2proxy (crates.io 0.8.6, MIT)"
+        },
         "tun": "0.8.14 (features: async)",
         "nix": "0.31 (features: socket, uio; android only)",
         "tokio": "1 (rt-multi-thread, macros, net, time, io-util)",
@@ -67,19 +90,55 @@
       "build": {
         "ndk": "27.0.12077973",
         "apiLevel": 24,
-        "targets": ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"],
-        "rustcArgs": ["-C", "link-arg=$(clang --print-libgcc-file-name)", "-C", "link-arg=-Wl,-z,max-page-size=16384"],
-        "ciHostPackages": ["gcc-multilib"],
-        "notes": ["LuaJIT vendored build uses make; symlink NDK to short path without spaces", "strip = true"]
+        "targets": [
+          "aarch64-linux-android",
+          "armv7-linux-androideabi",
+          "x86_64-linux-android"
+        ],
+        "rustcArgs": [
+          "-C",
+          "link-arg=$(clang --print-libgcc-file-name)",
+          "-C",
+          "link-arg=-Wl,-z,max-page-size=16384"
+        ],
+        "ciHostPackages": [
+          "gcc-multilib"
+        ],
+        "notes": [
+          "LuaJIT vendored build uses make; symlink NDK to short path without spaces",
+          "strip = true"
+        ]
       },
       "handoff": "pull (app LocalServerSocket on abstract name; child connects, app sends fd via SCM_RIGHTS)",
-      "argv": ["<abstract-socket-name>"],
+      "argv": [
+        "<abstract-socket-name>"
+      ],
       "stdin": "one line jorey://... (<=32768 payload); keep open; EOF cancels",
       "readyLine": "JOREY_TUN_READY android",
       "checkMode": "--check -> JOREY_PROXY_READY",
-      "tun2proxy": {"mtu": 1400, "proxy": "socks5://127.0.0.1:<ephemeral>", "dns": "OverTcp", "dns_addr": "1.1.1.1", "ipv6_enabled": false},
-      "tun": {"address": "10.66.67.12/32", "routes": ["0.0.0.0/0", "1.1.1.1/32"], "dns": ["1.1.1.1"], "mtu": 1400, "disallowOwnPackage": true},
-      "limitations": ["TCP only (SOCKS5 CONNECT); UDP/QUIC not tunneled", "SOCKS listener is loopback, no-auth, ephemeral port while connected"]
+      "tun2proxy": {
+        "mtu": 1400,
+        "proxy": "socks5://127.0.0.1:<ephemeral>",
+        "dns": "OverTcp",
+        "dns_addr": "1.1.1.1",
+        "ipv6_enabled": false
+      },
+      "tun": {
+        "address": "10.66.67.12/32",
+        "routes": [
+          "0.0.0.0/0",
+          "1.1.1.1/32"
+        ],
+        "dns": [
+          "1.1.1.1"
+        ],
+        "mtu": 1400,
+        "disallowOwnPackage": true
+      },
+      "limitations": [
+        "TCP only (SOCKS5 CONNECT); UDP/QUIC not tunneled",
+        "SOCKS listener is loopback, no-auth, ephemeral port while connected"
+      ]
     },
     "link": {
       "scheme": "jorey://",
@@ -95,5 +154,59 @@
         "psk": "64 hex"
       }
     }
+  },
+  "mrtt": {
+    "upstream": "https://github.com/ttrroyy/RawlineMobile (transport archives, Rawline core 19f623aa)",
+    "mrttCore": "7cee745b6a270e4fdc814335a317ce960a13dcdb",
+    "coreCommit": "19f623aaad2a953680e3a5a0833dc71142b258f4",
+    "license": "GPL-3.0-only",
+    "licenseFiles": [
+      "MRTT-LICENSE",
+      "MRTT-SOURCES.txt"
+    ],
+    "installAs": "app/src/main/jniLibs/{abi}/libmrtt.so",
+    "archive": {
+      "asset": "mrtt-android-19f623aa.zip",
+      "size": 21530910,
+      "sha256": "ab732c704c7dd6cad1a41168da757027d089b2e5e56afed24138f265330ef01c",
+      "url": "https://github.com/nikitazsaw/mimic/releases/download/mrtt-core-19f623aa/mrtt-android-19f623aa.zip"
+    },
+    "assets": {
+      "arm64-v8a": {
+        "asset": "mrtt/arm64-v8a/libmrtt.so",
+        "size": 18888832,
+        "sha256": "6d1b5c5b61a6a4f13a67284d64027945ed4d005579e8d690234237e47f41da3f",
+        "elf": {
+          "class": 64,
+          "machine": 183,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      },
+      "armeabi-v7a": {
+        "asset": "mrtt/armeabi-v7a/libmrtt.so",
+        "size": 18437664,
+        "sha256": "f84b632ddd4b6d14e5d9380557d960a5695bb77950537405b96af87d13668604",
+        "elf": {
+          "class": 32,
+          "machine": 40,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      },
+      "x86_64": {
+        "asset": "mrtt/x86_64/libmrtt.so",
+        "size": 20162080,
+        "sha256": "2bff34107f221fe1cfc16b8ee701b8e2cc722c46c1156d2d6923a45183e1d1fd",
+        "elf": {
+          "class": 64,
+          "machine": 62,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      }
+    },
+    "note": "RawlineMobile v1.0.0 transport release URL is no longer available (404); binaries shipped from the reference build and pinned by SHA-256 in our own release asset.",
+    "integration": "docs/mrtt-integration.md"
   }
 }

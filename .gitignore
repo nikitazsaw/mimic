@@ -16,8 +16,10 @@
 # Pinned native protocol cores fetched by scripts/fetch-rovs-core.py
 /app/src/main/jniLibs/**/librovs.so
 /app/src/main/jniLibs/**/libtots.so
+/app/src/main/jniLibs/**/libmrtt.so
 /app/src/main/jniLibs/**/libmimic-jorey.so
 /app/src/main/jniLibs/**/*.so.part
+/build/mrtt-cache/
 
 # Rust build outputs of the mimic-jorey wrapper
 /native/mimic-jorey/target/

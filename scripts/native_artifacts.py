@@ -40,8 +40,12 @@ def tots_license_dest(root: Path, name: str) -> Path:
     return root / "app" / "src" / "main" / "assets" / "licenses" / "tots" / name
 
 
-def jorey_dest(root: Path, abi: str) -> Path:
-    return root / "app" / "src" / "main" / "jniLibs" / abi / "libmimic-jorey.so"
+def mrtt_dest(root: Path, abi: str) -> Path:
+    return root / "app" / "src" / "main" / "jniLibs" / abi / "libmrtt.so"
+
+
+def mrtt_license_dest(root: Path, name: str) -> Path:
+    return root / "app" / "src" / "main" / "assets" / "licenses" / "mrtt" / name
 
 
 def sha256_file(path: Path) -> str:
@@ -112,6 +116,10 @@ def verify_rovs_file(path: Path, abi: str, spec: dict) -> list[str]:
     if not path.is_file():
         return [f"{path}: file is missing"]
     return verify_elf_file(path, abi, spec, path.read_bytes())
+
+
+def jorey_dest(root: Path, abi: str) -> Path:
+    return root / "app" / "src" / "main" / "jniLibs" / abi / "libmimic-jorey.so"
 
 
 def verify_jorey_file(path: Path, abi: str, spec: dict) -> list[str]:

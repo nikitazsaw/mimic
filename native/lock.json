@@ -121,5 +121,72 @@
         "sha256": "4e743101b72c8c51e0580dabfaffd8a6d3354c9e5ea7004533c2dd3914e56cd1"
       }
     }
+  },
+  "mrtt": {
+    "upstream": "https://github.com/ttrroyy/RawlineMobile (transport archives, Rawline core 19f623aa)",
+    "mrttCore": "7cee745b6a270e4fdc814335a317ce960a13dcdb",
+    "commit": "19f623aaad2a953680e3a5a0833dc71142b258f4",
+    "license": "GPL-3.0-only",
+    "licenseFiles": [
+      "MRTT-LICENSE",
+      "MRTT-SOURCES.txt"
+    ],
+    "note": "RawlineMobile v1.0.0 transport release URL is no longer available (404); binaries shipped from the reference build and pinned by SHA-256 in our own release asset.",
+    "installAs": "app/src/main/jniLibs/{abi}/libmrtt.so",
+    "archive": {
+      "asset": "mrtt-android-19f623aa.zip",
+      "size": 21530910,
+      "sha256": "ab732c704c7dd6cad1a41168da757027d089b2e5e56afed24138f265330ef01c",
+      "url": "https://github.com/nikitazsaw/mimic/releases/download/mrtt-core-19f623aa/mrtt-android-19f623aa.zip"
+    },
+    "assets": {
+      "arm64-v8a": {
+        "asset": "mrtt/arm64-v8a/libmrtt.so",
+        "size": 18888832,
+        "sha256": "6d1b5c5b61a6a4f13a67284d64027945ed4d005579e8d690234237e47f41da3f",
+        "elf": {
+          "class": 64,
+          "machine": 183,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      },
+      "armeabi-v7a": {
+        "asset": "mrtt/armeabi-v7a/libmrtt.so",
+        "size": 18437664,
+        "sha256": "f84b632ddd4b6d14e5d9380557d960a5695bb77950537405b96af87d13668604",
+        "elf": {
+          "class": 32,
+          "machine": 40,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      },
+      "x86_64": {
+        "asset": "mrtt/x86_64/libmrtt.so",
+        "size": 20162080,
+        "sha256": "2bff34107f221fe1cfc16b8ee701b8e2cc722c46c1156d2d6923a45183e1d1fd",
+        "elf": {
+          "class": 64,
+          "machine": 62,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      }
+    },
+    "licenseHashes": {
+      "MRTT-LICENSE": {
+        "size": 35149,
+        "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      },
+      "MRTT-SOURCES.txt": {
+        "size": 117,
+        "sha256": "d063e5ae163377be154cdff361ea9c7c153a83a245418d319c24a2b3070533ad"
+      },
+      "SOURCES.txt": {
+        "size": 460,
+        "sha256": "3e4c141dd85369d06722f23ec5759445b560a2cb21323c359d1b0b28c638d150"
+      }
+    }
   }
 }

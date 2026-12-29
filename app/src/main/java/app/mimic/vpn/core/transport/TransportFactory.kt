@@ -9,6 +9,12 @@ import app.mimic.vpn.core.data.RovsProfileException
 import app.mimic.vpn.core.data.RovsProfileStore
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.mrtt.MrttAdapter
+import app.mimic.vpn.core.mrtt.MrttConfig
+import app.mimic.vpn.core.mrtt.MrttCoreConfig
+import app.mimic.vpn.core.mrtt.MrttErrorMessages
+import app.mimic.vpn.core.mrtt.MrttIdentity
+import app.mimic.vpn.core.mrtt.MrttLink
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsAdapter
 import app.mimic.vpn.core.tots.TotsDefaults
@@ -36,7 +42,8 @@ object TransportFactory {
     fun isImplemented(protocol: Protocol): Boolean = when (protocol) {
         Protocol.ROVS,
         Protocol.TOTS_VB_CHAT,
-        Protocol.TOTS_VK_WORKSPACE_MAX -> true
+        Protocol.TOTS_VK_WORKSPACE_MAX,
+        Protocol.MRTT -> true
         else -> false
     }
 
@@ -143,5 +150,59 @@ object TransportFactory {
             throw IOException(e.message ?: RovsErrorMessages.PROFILE_CORRUPT, e)
         }
         return RovsAdapter(context = context, config = rovConfig, logs = logs, tunProvider = tunProvider)
+    }
+
+    /**
+     * Транспорт MRTT: разбирает `mrtt://` (или JSON профиля) из профиля,
+     * собирает приватный конфиг ядра и возвращает адаптер режима rawtun.
+     */
+    fun createMrtt(
+        context: Context,
+        config: String?,
+        logs: LogRepository,
+        tunProvider: TunProvider,
+    ): Transport {
+        val raw = config?.trim().orEmpty()
+        if (raw.isEmpty()) throw IOException(MrttErrorMessages.NO_PROFILE)
+        val configModel = if (MrttLink.isLink(raw)) {
+            val fields = MrttLink.importLink(raw)
+                ?: throw IOException(MrttErrorMessages.LINK_INVALID)
+            MrttConfig(
+                name = fields.name,
+                server = fields.server,
+                serverPort = fields.serverPort,
+                password = fields.password,
+                provider = fields.provider,
+                serverAccess = fields.serverAccess,
+                binding = fields.binding,
+                useServer = fields.useServer,
+                workers = fields.workers,
+                clientPort = fields.clientPort,
+                diagKey = fields.diagKey,
+            )
+        } else {
+            try {
+                val obj = org.json.JSONObject(raw)
+                MrttConfig.fromJson(obj)
+            } catch (e: org.json.JSONException) {
+                throw IOException(MrttErrorMessages.PROFILE_CORRUPT, e)
+            } ?: throw IOException(MrttErrorMessages.PROFILE_CORRUPT)
+        }
+        val coreConfig = try {
+            MrttCoreConfig.build(
+                config = configModel,
+                deviceId = MrttIdentity.deviceId(context),
+                turnAccount = null,
+            )
+        } catch (e: IllegalStateException) {
+            throw IOException(e.message ?: MrttErrorMessages.ACCOUNT_REQUIRED, e)
+        }
+        return MrttAdapter(
+            context = context,
+            coreConfig = coreConfig,
+            logs = logs,
+            tunProvider = tunProvider,
+            tunConfig = TunConfig.mrtt(),
+        )
     }
 }

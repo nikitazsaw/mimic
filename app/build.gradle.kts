@@ -67,7 +67,7 @@ android {
         jniLibs {
             // Нативные клиенты протоколов запускаются как исполняемые файлы из nativeLibraryDir.
             useLegacyPackaging = true
-            keepDebugSymbols += setOf("**/librovs.so", "**/libmimic-jorey.so", "**/libtots.so")
+            keepDebugSymbols += setOf("**/librovs.so", "**/libmimic-jorey.so", "**/libtots.so", "**/libmrtt.so")
         }
     }
 }
@@ -184,6 +184,48 @@ val fetchTotsCore by tasks.registering {
     }
 }
 
+// Скачивает и проверяет закреплённое ядро MRTT (mrtt-android-19f623aa.zip) в
+// app/src/main/jniLibs и лицензионные файлы в app/src/main/assets/licenses/mrtt.
+val fetchMrttCore by tasks.registering {
+    group = "build"
+    description = "Fetches pinned MRTT core binaries and license files"
+    val script = rootProject.file("scripts/fetch-mrtt-core.py")
+    val lockFile = rootProject.file("native/lock.json")
+    val targets = listOf("arm64-v8a", "armeabi-v7a", "x86_64").map {
+        layout.projectDirectory.file("src/main/jniLibs/$it/libmrtt.so")
+    }
+    val licenses = listOf("MRTT-LICENSE", "MRTT-SOURCES.txt").map {
+        layout.projectDirectory.file("src/main/assets/licenses/mrtt/$it")
+    }
+    inputs.file(script)
+    inputs.file(lockFile)
+    outputs.files(targets + licenses)
+    doLast {
+        val python = listOf("python3", "python").firstOrNull { executable ->
+            runCatching {
+                ProcessBuilder(executable, "--version")
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                    .waitFor() == 0
+            }.getOrDefault(false)
+        } ?: error("Для загрузки ядра MRTT нужен Python 3 (python3 или python в PATH)")
+        val process = ProcessBuilder(
+            python,
+            script.absolutePath,
+            "--root",
+            rootProject.projectDir.absolutePath,
+        )
+            .directory(rootProject.projectDir)
+            .inheritIO()
+            .start()
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+            error("scripts/fetch-mrtt-core.py завершился с кодом $exitCode")
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(fetchRovsCore, fetchTotsCore)
+    dependsOn(fetchRovsCore, fetchTotsCore, fetchMrttCore)
 }

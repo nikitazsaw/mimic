@@ -1,0 +1,32 @@
+{
+ "scheme": "mrtt://",
+ "note": "AES-GCM key = sha256('mrtt-chiper-key'), nonce = hmac-sha256(key, plaintext)[:12]; base64url без набивки. Контракт референса (LegacyMrttLink).",
+ "v2": {
+  "plain": "v=2&name=Test+MRTT&host=mrtt.example.com&peer=46000&password=hunter2-pass&workers=9&client=9000",
+  "link": "mrtt://ohRbUjauzrWUxuI6PmMJafkouPQ7p-k_hO6xEYfcyKyQQPkqn477ZXL8Q0FAlrKWNWWOKcNVGaJWGdP0x1hoOyKaOW8Uq2CRotbE8wOIeLY8o8Y_UNtQfpSXFAm2yYGm4LJdwKf4QKIhRG4RFJli65YLXZxT6ThxTiGb",
+  "expected": {
+   "name": "Test MRTT",
+   "server": "mrtt.example.com",
+   "server_port": 46000,
+   "password": "hunter2-pass",
+   "provider": "vk",
+   "workers": 9,
+   "client_port": 9000,
+   "binding": ""
+  }
+ },
+ "v3": {
+  "plain": "v=3&name=V3+MRTT&host=mrtt.example.com&peer=46000&password=hunter2-pass&binding=%7B%22provider%22%3A+%22vk%22%2C+%22peer%22%3A+%22mrtt.example.com%3A46000%22%2C+%22url%22%3A+%22https%3A%2F%2Fmrtt.example.com%3A56002%2Fapi%2Fturn-binding%22%2C+%22grant%22%3A+%22aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%22%2C+%22workers%22%3A+20%2C+%22pin%22%3A+%22sha256%2FAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D%22%7D",
+  "link": "mrtt://cN7iOgTerfFNRURxOjcI_3ot70fju3z3MWVriRAsbyBAHw_QyqdCguEPRurlAk8FrQYUUFfoWXHE6shJDXVGN9iIQeG58FxDUlB6wG35ghm_k9OEV4zoefOll5iFN-IgGc6oBZSpC2BYEihyNrjnDr_5xY4FMGi9aPiLw9vLMgyLn7lof6J_bDdyZtF1qeTKEXi1JfUSQh2SU28n7edGXetfTHbbsAJaIu5vlIxcDG16IQxReCTP6ugUDByvfJcuHlojrMQIGScFsG8GYyUXcNOaEnY1vSDwlWlTZRjARRRAhG9EEPSr3KBUewujU7eNb1CiAh0_j04qJKrqENyn54tYL4IC2Ds4iJ3o_iLjF6epHnS183a4UojxS-Pr8vq__IERyBP02W9z886cjrtdj7bcZjJclsRo-gmEBzNZk490ckmTSAH0MX-8F2dWKTPCKFA1gx0yaeYJdEUthPeepziNcHYdcOP8ovK5g4PPjErrZAX9cUutYTB3fAqPpQ6eu4rbyyPpE18yFTt2RiAyiABG_fa7lO0k1ERuWdeBFd_D4TGjaipR1Q_LkHYPYbAM5YQGWSF56A",
+  "expected": {
+   "name": "V3 MRTT",
+   "server": "mrtt.example.com",
+   "provider": "vk",
+   "binding_nonempty": true
+  }
+ },
+ "tampered": {
+  "link": "mrtt://ohRbUjauzrWUxuI6PmMJafkouPQ7p-k_hO6xEYfcyKyQQPkqn477ZXL8Q0FAlrKWNWWOKcNVGaJWGdP0x1hoOyKaOW8Uq2CRotbE8wOIeLY8o8Y_UNtQfpSXFAm2yYGm4LJdwKf4QKIhRG4RFJli65YLXZxT6ThAAAAA",
+  "expected": null
+ }
+}

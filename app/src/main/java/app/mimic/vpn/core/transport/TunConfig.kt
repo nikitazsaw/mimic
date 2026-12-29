@@ -32,6 +32,7 @@ data class TunConfig(
         const val ROVS_SESSION = "Mimic · RoVS"
         const val ROVS_MTU = 1040
         const val TOTS_SESSION = "Mimic · ToTS"
+        const val MRTT_SESSION = "Mimic · MRTT"
 
         fun default(): TunConfig = TunConfig(
             sessionName = DEFAULT_SESSION,
@@ -59,6 +60,15 @@ data class TunConfig(
             mtu = mtu,
             address = virtualIpv4,
             prefixLength = 32,
+            dnsServers = listOf(DEFAULT_DNS_PRIMARY, DEFAULT_DNS_SECONDARY),
+            routes = listOf(TunRoute("0.0.0.0", 0)),
+        )
+
+        fun mrtt(): TunConfig = TunConfig(
+            sessionName = MRTT_SESSION,
+            mtu = DEFAULT_MTU,
+            address = DEFAULT_ADDRESS,
+            prefixLength = DEFAULT_PREFIX_LENGTH,
             dnsServers = listOf(DEFAULT_DNS_PRIMARY, DEFAULT_DNS_SECONDARY),
             routes = listOf(TunRoute("0.0.0.0", 0)),
         )

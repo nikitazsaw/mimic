@@ -20,6 +20,7 @@ import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.mrtt.MrttErrorMessages
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsDefaults
 import app.mimic.vpn.core.tots.TotsErrorMessages
@@ -181,6 +182,19 @@ class MimicVpnService : VpnService() {
                             configJson = profile.config,
                             variant = variant,
                             workers = TotsDefaults.WORKERS,
+                            logs = logs,
+                            tunProvider = tunProvider,
+                        )
+                    }
+
+                    Protocol.MRTT -> {
+                        if (profile == null || profile.protocol != Protocol.MRTT) {
+                            throw IOException(MrttErrorMessages.NO_PROFILE)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        TransportFactory.createMrtt(
+                            context = this@MimicVpnService,
+                            config = profile.config,
                             logs = logs,
                             tunProvider = tunProvider,
                         )
