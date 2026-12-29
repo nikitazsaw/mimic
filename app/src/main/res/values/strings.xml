@@ -364,6 +364,7 @@
     <string name="notification_action_disconnect">Отключить</string>
 
     <!-- Ошибки -->
+    <string name="error_protocol_not_ready">Протокол «%1$s» ещё не подключён в этой сборке Mimic</string>
     <string name="error_vpn_unknown">Не удалось поднять VPN-туннель</string>
     <string name="error_vpn_establish_null">Система не выдала TUN-интерфейс (нет разрешения VPN?)</string>
 </resources>

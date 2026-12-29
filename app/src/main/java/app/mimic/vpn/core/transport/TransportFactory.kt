@@ -3,6 +3,7 @@ package app.mimic.vpn.core.transport
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import app.mimic.vpn.MimicApplication
+import app.mimic.vpn.R
 import app.mimic.vpn.core.data.AndroidKeystoreSecretCipher
 import app.mimic.vpn.core.data.RovsProfileException
 import app.mimic.vpn.core.data.RovsProfileStore
@@ -16,9 +17,14 @@ import java.io.IOException
  *
  * RoVS получает собственный адаптер [RovsAdapter]: TUN для него создаётся
  * после события CONFIG/TUNCONF через [TunProvider], а не заранее. Для остальных
- * протоколов пока возвращается [NoopTransport], удерживающий TUN.
+ * протоколов, чьи нативные ядра ещё не подключены, подключение завершается
+ * понятной ошибкой: приложение не должно показывать «Защищено», удерживая TUN,
+ * через который трафик никуда не уходит.
  */
 object TransportFactory {
+
+    /** Подключён ли протокол к реальному транспорту (иначе — ошибка, а не заглушка). */
+    fun isImplemented(protocol: Protocol): Boolean = protocol == Protocol.ROVS
 
     fun create(
         context: Context,
@@ -30,7 +36,15 @@ object TransportFactory {
             "Для RoVS TUN создаётся после CONFIG; используйте createRovs",
         )
 
-        else -> NoopTransport(protocol, tunFd)
+        else -> {
+            runCatching { tunFd.close() }
+            throw IOException(
+                context.getString(
+                    R.string.error_protocol_not_ready,
+                    context.getString(protocol.titleRes),
+                ),
+            )
+        }
     }
 
     fun createRovs(

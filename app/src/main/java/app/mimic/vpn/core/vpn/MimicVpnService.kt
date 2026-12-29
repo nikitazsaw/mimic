@@ -161,6 +161,14 @@ class MimicVpnService : VpnService() {
                         tunProvider = tunProvider,
                     )
                 } else {
+                    if (!TransportFactory.isImplemented(protocol)) {
+                        throw IOException(
+                            getString(
+                                R.string.error_protocol_not_ready,
+                                getString(protocol.titleRes),
+                            ),
+                        )
+                    }
                     val fd = establishTun(TunConfig.default())
                     TransportFactory.create(this@MimicVpnService, protocol, fd, logs)
                 }
