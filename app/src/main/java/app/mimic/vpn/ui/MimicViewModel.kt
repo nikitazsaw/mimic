@@ -3,11 +3,14 @@ package app.mimic.vpn.ui
 import android.app.Application
 import android.content.ClipboardManager
 import android.net.TrafficStats
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.mimic.vpn.MimicApplication
 import app.mimic.vpn.R
 import app.mimic.vpn.core.data.AppSettings
+import app.mimic.vpn.core.data.BackupException
+import app.mimic.vpn.core.data.ProfileBackup
 import app.mimic.vpn.core.data.ThemePref
 import app.mimic.vpn.core.log.LogEntry
 import app.mimic.vpn.core.log.LogLevel
@@ -29,6 +32,7 @@ import app.mimic.vpn.ui.model.MimicDialog
 import app.mimic.vpn.ui.model.ToastState
 import app.mimic.vpn.ui.model.ui
 import app.mimic.vpn.ui.util.formatLogTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -670,6 +675,70 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         if (updated == settings.value) return
         settings.value = updated
         settingsStore.saveSettings(updated)
+    }
+
+    fun exportBackup(uri: Uri, password: String) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val all = profiles.value
+                    val json = ProfileBackup.export(all, container.rovsProfiles, password)
+                    val stream = app.contentResolver.openOutputStream(uri, "wt")
+                        ?: throw BackupException(app.getString(R.string.backup_error_write))
+                    stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    all.size
+                }
+            }
+            result.onSuccess { count ->
+                logs.log("store", app.getString(R.string.log_backup_exported, count))
+                showToast(app.getString(R.string.toast_backup_exported, count))
+            }.onFailure { error ->
+                val message = error.message?.takeIf { it.isNotBlank() }
+                    ?: app.getString(R.string.backup_error_write)
+                logs.log("store", "Не удалось экспортировать резервную копию: $message", LogLevel.WARN)
+                showToast(app.getString(R.string.toast_backup_failed, message))
+            }
+        }
+    }
+
+    fun importBackup(uri: Uri, password: String) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = app.contentResolver.openInputStream(uri)
+                        ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                        ?: throw BackupException(app.getString(R.string.backup_error_read))
+                    ProfileBackup.import(text, container.rovsProfiles, password)
+                }
+            }
+            result.onSuccess { imported -> applyImportedProfiles(imported) }
+                .onFailure { error ->
+                    val message = error.message?.takeIf { it.isNotBlank() }
+                        ?: app.getString(R.string.backup_error_read)
+                    logs.log("store", "Не удалось импортировать резервную копию: $message", LogLevel.WARN)
+                    showToast(app.getString(R.string.toast_backup_failed, message))
+                }
+        }
+    }
+
+    private fun applyImportedProfiles(imported: List<Profile>) {
+        if (imported.isEmpty()) {
+            showToast(app.getString(R.string.toast_backup_empty))
+            return
+        }
+        val existing = profiles.value
+        val importedById = imported.associateBy { it.id }
+        val merged = existing.map { importedById[it.id] ?: it } +
+            imported.filter { item -> existing.none { it.id == item.id } }
+        profiles.value = merged
+        profileStore.save(merged)
+        ensureActiveProfile()
+        val connection = VpnStatusStore.status.value.state
+        if (connection == ConnectionState.Connecting || connection == ConnectionState.Connected) {
+            MimicVpnService.stop(app)
+        }
+        logs.log("store", app.getString(R.string.log_backup_imported, imported.size))
+        showToast(app.getString(R.string.toast_backup_imported, imported.size))
     }
 
     fun confirmResetSettings() {

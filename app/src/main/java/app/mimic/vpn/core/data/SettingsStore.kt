@@ -8,6 +8,7 @@ enum class ThemePref { SYSTEM, DARK, LIGHT }
 
 data class AppSettings(
     val autoConnect: Boolean = false,
+    val bootAutostart: Boolean = false,
     val autoReconnect: Boolean = true,
     val dnsLeak: Boolean = true,
     val allowLan: Boolean = false,
@@ -46,6 +47,7 @@ class SettingsStore(context: Context) {
 
     fun loadSettings(): AppSettings = AppSettings(
         autoConnect = prefs.getBoolean(KEY_AUTO_CONNECT, false),
+        bootAutostart = prefs.getBoolean(KEY_BOOT_AUTOSTART, false),
         autoReconnect = prefs.getBoolean(KEY_AUTO_RECONNECT, true),
         dnsLeak = prefs.getBoolean(KEY_DNS_LEAK, true),
         allowLan = prefs.getBoolean(KEY_ALLOW_LAN, false),
@@ -60,6 +62,7 @@ class SettingsStore(context: Context) {
     fun saveSettings(settings: AppSettings) {
         prefs.edit {
             putBoolean(KEY_AUTO_CONNECT, settings.autoConnect)
+            putBoolean(KEY_BOOT_AUTOSTART, settings.bootAutostart)
             putBoolean(KEY_AUTO_RECONNECT, settings.autoReconnect)
             putBoolean(KEY_DNS_LEAK, settings.dnsLeak)
             putBoolean(KEY_ALLOW_LAN, settings.allowLan)
@@ -76,6 +79,7 @@ class SettingsStore(context: Context) {
         const val KEY_DEFAULT_PROTOCOL = "default_protocol"
         const val KEY_ACTIVE_PROFILE = "active_profile_id"
         const val KEY_AUTO_CONNECT = "auto_connect"
+        const val KEY_BOOT_AUTOSTART = "boot_autostart"
         const val KEY_AUTO_RECONNECT = "auto_reconnect"
         const val KEY_DNS_LEAK = "dns_leak"
         const val KEY_ALLOW_LAN = "allow_lan"

@@ -251,6 +251,8 @@ private fun MimicRootContent(
                         onOpenDefaultProtocol = { openProtocolPicker(true) },
                         onOpenLogs = { navigateTab(MimicDestination.Logs) },
                         onResetSettings = viewModel::openResetDialog,
+                        onExportBackup = viewModel::exportBackup,
+                        onImportBackup = viewModel::importBackup,
                     )
                 }
                 composable(

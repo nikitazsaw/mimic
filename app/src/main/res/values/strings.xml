@@ -274,6 +274,13 @@
     <string name="settings_group_about">О приложении</string>
     <string name="settings_auto_connect_title">Автоподключение</string>
     <string name="settings_auto_connect_sub">Подключаться при запуске</string>
+    <string name="settings_boot_autostart_title">Автозапуск при загрузке</string>
+    <string name="settings_boot_autostart_sub">Подключать активный профиль после перезагрузки</string>
+    <string name="settings_group_backup">Резервная копия</string>
+    <string name="settings_backup_export_title">Экспорт профилей</string>
+    <string name="settings_backup_export_sub">Все профили в один файл с паролем</string>
+    <string name="settings_backup_import_title">Импорт профилей</string>
+    <string name="settings_backup_import_sub">Восстановить из файла резервной копии</string>
     <string name="settings_auto_reconnect_title">Автопереподключение</string>
     <string name="settings_auto_reconnect_sub">Переподключаться при обрыве</string>
     <string name="settings_dns_leak_title">Защита от утечек DNS</string>
@@ -317,6 +324,34 @@
     <string name="log_protocol_changed_warn">Протокол изменён на %1$s · требуется переподключение</string>
     <string name="log_profile_protocol_set">Протокол профиля «%1$s»: %2$s · маска «%3$s»</string>
     <string name="log_default_protocol_set">Протокол по умолчанию: %1$s</string>
+
+    <string name="log_backup_exported">Резервная копия сохранена: профилей %1$d</string>
+    <string name="log_backup_imported">Импортировано профилей из резервной копии: %1$d</string>
+
+    <!-- Резервная копия -->
+    <string name="backup_export_title">Экспорт профилей</string>
+    <string name="backup_import_title">Импорт профилей</string>
+    <string name="backup_export_desc">Файл будет зашифрован выбранным паролем. Без пароля восстановить профили не получится.</string>
+    <string name="backup_import_desc">Введите пароль, которым был зашифрован файл резервной копии.</string>
+    <string name="backup_password_label">Пароль шифрования</string>
+    <string name="backup_password_placeholder">Минимум 6 символов</string>
+    <string name="backup_password_short">Пароль должен быть не короче 6 символов</string>
+    <string name="backup_action_export">Экспортировать</string>
+    <string name="backup_action_import">Импортировать</string>
+    <string name="backup_error_read">Не удалось прочитать файл</string>
+    <string name="backup_error_write">Не удалось сохранить файл</string>
+    <string name="toast_backup_exported">Резервная копия сохранена: профилей %1$d</string>
+    <string name="toast_backup_imported">Импортировано профилей: %1$d</string>
+    <string name="toast_backup_empty">В файле нет профилей</string>
+    <string name="toast_backup_failed">Ошибка резервной копии: %1$s</string>
+
+    <!-- Плитка быстрых настроек -->
+    <string name="tile_label">Mimic</string>
+    <string name="tile_subtitle_idle">Выключено</string>
+    <string name="tile_subtitle_connecting">Подключение…</string>
+    <string name="tile_subtitle_connected">Подключено</string>
+    <string name="tile_toast_no_profile">Добавьте профиль в Mimic</string>
+    <string name="tile_toast_consent_required">Разрешите VPN в Mimic и нажмите плитку ещё раз</string>
 
     <!-- Уведомление -->
     <string name="notification_channel_name">VPN-подключение</string>
