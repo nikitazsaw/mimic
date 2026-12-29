@@ -48,7 +48,7 @@
     <string name="home_orb_disabled">Подключение недоступно</string>
     <string name="home_add_profile">Добавить профиль</string>
     <string name="home_empty_note_title">Три способа добавить профиль:</string>
-    <string name="home_empty_note_body"> по ссылке из Telegram-бота или письма, по QR-коду с экрана другого устройства или вручную — сервер, порт и протокол.</string>
+    <string name="home_empty_note_body">" по ссылке из Telegram-бота или письма, по QR-коду с экрана другого устройства или вручную — сервер, порт и протокол."</string>
     <string name="home_mini_protocol">Протокол</string>
     <string name="home_mini_profile">Профиль</string>
     <string name="home_stats_received">Принято</string>
@@ -85,7 +85,7 @@
     <string name="protocol_picker_h2">Под что замаскировать соединение?</string>
     <string name="protocol_picker_sub">Mimic спрячет ваш трафик внутри обычного обмена данными. Протокол можно сменить в любой момент.</string>
     <string name="protocol_picker_tip_lead">Если сеть блокирует звонки</string>
-    <string name="protocol_picker_tip_body"> — попробуйте Soar: он несёт трафик через DNS-запросы. А Jorey маскируется под обычный HTTPS / WSS.</string>
+    <string name="protocol_picker_tip_body">" — попробуйте Soar: он несёт трафик через DNS-запросы. А Jorey маскируется под обычный HTTPS / WSS."</string>
 
     <string name="protocol_meta_wdtt_tag">VK TURN · DTLS</string>
     <string name="protocol_meta_wdtt_desc">Под видом звонка VK</string>
@@ -120,11 +120,12 @@
     <string name="profiles_add_cd">Добавить профиль</string>
     <string name="profiles_search_hint">Поиск по имени или серверу</string>
     <string name="profiles_search_clear_cd">Очистить поиск</string>
-    <string name="profiles_summary_active">%1$s · активный: </string>
+    <string name="profiles_summary_active">"%1$s · активный: "</string>
     <plurals name="profiles_count">
         <item quantity="one">%d профиль</item>
         <item quantity="few">%d профиля</item>
         <item quantity="many">%d профилей</item>
+        <item quantity="other">%d профиля</item>
     </plurals>
     <string name="profiles_found">Найдено: %1$d из %2$d</string>
     <string name="profiles_empty_title">Пока нет профилей</string>
@@ -159,9 +160,9 @@
     <string name="add_link_placeholder">Вставьте ссылку профиля</string>
     <string name="add_link_paste_cd">Вставить из буфера</string>
     <string name="add_link_error">Не удалось распознать ссылку. Проверьте формат и попробуйте снова.</string>
-    <string name="add_link_hint_prefix">Mimic распознает протокол сам. Поддерживаются ссылки </string>
+    <string name="add_link_hint_prefix">"Mimic распознает протокол сам. Поддерживаются ссылки "</string>
     <string name="add_link_hint_schemes">wdtt://, qwdtt://, mrtt://, rovs://, soar://, jorey://</string>
-    <string name="add_link_hint_and"> и </string>
+    <string name="add_link_hint_and">" и "</string>
     <string name="add_link_hint_last">mimic://</string>
     <string name="add_link_hint_dot">.</string>
     <string name="add_submit">Добавить профиль</string>

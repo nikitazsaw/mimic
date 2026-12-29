@@ -136,7 +136,10 @@ private fun MimicRootContent(
         navController.navigate(destination.route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
-            restoreState = true
+            // Never restore the start destination: popUpTo(start, saveState) maps the
+            // just-popped stack onto the start destination too, so restoring it would
+            // put the previous tab right back on top of Home.
+            restoreState = destination != MimicDestination.Home
         }
     }
 
