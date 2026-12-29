@@ -2,10 +2,15 @@ package app.mimic.vpn.ui
 
 import android.app.Application
 import android.content.ClipboardManager
+import android.content.Intent
 import android.net.TrafficStats
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.mimic.vpn.BuildConfig
 import app.mimic.vpn.MimicApplication
 import app.mimic.vpn.R
 import app.mimic.vpn.core.data.AppSettings
@@ -19,6 +24,8 @@ import app.mimic.vpn.core.model.Profile
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsLinkParser
+import app.mimic.vpn.core.update.UpdateChecker
+import app.mimic.vpn.core.update.UpdateInfo
 import app.mimic.vpn.core.vpn.MimicVpnService
 import app.mimic.vpn.core.vpn.VpnStatusStore
 import app.mimic.vpn.ui.data.LinkParseResult
@@ -44,6 +51,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,6 +101,19 @@ data class TrafficSnapshot(
     val pingMs: Int? = null,
 )
 
+data class UpdateUiState(
+    val checking: Boolean = false,
+    val available: UpdateInfo? = null,
+    val upToDate: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float? = null,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val readyApk: String? = null,
+    val error: String? = null,
+    val lastCheckedAt: Long = 0L,
+)
+
 data class MimicUiState(
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val connectedProtocol: Protocol? = null,
@@ -114,6 +135,7 @@ data class MimicUiState(
     val stats: TrafficSnapshot = TrafficSnapshot(),
     val totsWbSessionUserId: String? = null,
     val totsMaxGroupId: String? = null,
+    val update: UpdateUiState = UpdateUiState(),
 ) {
     val activeProfile: Profile?
         get() = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
@@ -166,6 +188,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        maybeAutoCheckUpdates()
     }
 
     private val coreState = combine(
@@ -205,6 +228,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             stats = extra.stats,
             totsWbSessionUserId = l.totsWbUserId,
             totsMaxGroupId = l.totsMaxGroupId,
+            update = l.update,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -809,6 +833,180 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         showToast(app.getString(R.string.toast_backup_imported, imported.size))
     }
 
+    fun checkForUpdates(manual: Boolean = true) {
+        val current = local.value.update
+        if (current.checking || current.downloading) return
+        if (!manual && !settings.value.autoUpdateCheck) return
+        updateLocal { it.copy(update = it.update.copy(checking = true, error = null)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { UpdateChecker.fetchLatest() } }
+            val now = System.currentTimeMillis()
+            settingsStore.setLastUpdateCheckAt(now)
+            result.onSuccess { info ->
+                val newer = UpdateChecker.isNewer(info.version, BuildConfig.VERSION_NAME)
+                updateLocal {
+                    it.copy(
+                        update = it.update.copy(
+                            checking = false,
+                            available = if (newer) info else null,
+                            upToDate = !newer,
+                            readyApk = if (newer && it.update.available?.version == info.version) {
+                                it.update.readyApk
+                            } else {
+                                null
+                            },
+                            error = null,
+                            lastCheckedAt = now,
+                        ),
+                    )
+                }
+                logs.log(
+                    "update",
+                    if (newer) {
+                        app.getString(R.string.log_update_available, info.tagName)
+                    } else {
+                        app.getString(R.string.log_update_up_to_date, BuildConfig.VERSION_NAME)
+                    },
+                )
+                if (manual) {
+                    showToast(
+                        if (newer) {
+                            app.getString(R.string.toast_update_available, info.tagName)
+                        } else {
+                            app.getString(R.string.toast_update_up_to_date)
+                        },
+                    )
+                }
+            }.onFailure { error ->
+                val message = error.message?.takeIf { it.isNotBlank() }
+                    ?: app.getString(R.string.update_error_generic)
+                updateLocal {
+                    it.copy(update = it.update.copy(checking = false, error = message))
+                }
+                logs.log("update", "Не удалось проверить обновления: $message", LogLevel.WARN)
+                if (manual) showToast(app.getString(R.string.toast_update_check_failed, message))
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val update = local.value.update
+        val info = update.available ?: return
+        if (update.downloading) return
+        val ready = update.readyApk?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
+        if (ready != null) {
+            installApk(ready)
+            return
+        }
+        updateLocal {
+            it.copy(
+                update = it.update.copy(
+                    downloading = true,
+                    progress = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = info.apk.size,
+                    error = null,
+                    readyApk = null,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(app.cacheDir, "updates").apply { mkdirs() }
+                    val target = File(dir, "mimic-${info.version}.apk")
+                    var lastPostedAt = 0L
+                    UpdateChecker.downloadApk(info.apk, target) { downloaded, total ->
+                        val now = System.currentTimeMillis()
+                        if (now - lastPostedAt >= PROGRESS_UPDATE_MS || (total > 0 && downloaded >= total)) {
+                            lastPostedAt = now
+                            val fraction = if (total > 0) {
+                                (downloaded.toFloat() / total).coerceIn(0f, 1f)
+                            } else {
+                                null
+                            }
+                            local.update {
+                                it.copy(
+                                    update = it.update.copy(
+                                        progress = fraction,
+                                        downloadedBytes = downloaded,
+                                        totalBytes = total,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    target
+                }
+            }
+            result.onSuccess { apk ->
+                updateLocal {
+                    it.copy(
+                        update = it.update.copy(
+                            downloading = false,
+                            progress = 1f,
+                            downloadedBytes = apk.length(),
+                            totalBytes = apk.length(),
+                            readyApk = apk.absolutePath,
+                            error = null,
+                        ),
+                    )
+                }
+                logs.log("update", app.getString(R.string.log_update_downloaded, apk.name))
+                installApk(apk)
+            }.onFailure { error ->
+                val message = error.message?.takeIf { it.isNotBlank() }
+                    ?: app.getString(R.string.update_error_download)
+                updateLocal {
+                    it.copy(
+                        update = it.update.copy(
+                            downloading = false,
+                            progress = null,
+                            error = message,
+                        ),
+                    )
+                }
+                logs.log("update", "Не удалось скачать обновление: $message", LogLevel.WARN)
+                showToast(app.getString(R.string.toast_update_download_failed, message))
+            }
+        }
+    }
+
+    private fun installApk(apk: File) {
+        if (!app.packageManager.canRequestPackageInstalls()) {
+            showToast(app.getString(R.string.toast_update_install_permission))
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${app.packageName}"),
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            runCatching { app.startActivity(intent) }
+            return
+        }
+        val uri = runCatching {
+            FileProvider.getUriForFile(app, "${app.packageName}.updates", apk)
+        }.getOrElse { error ->
+            logs.log("update", "Не удалось получить URI установщика: ${error.message}", LogLevel.WARN)
+            showToast(app.getString(R.string.toast_update_install_failed))
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { app.startActivity(intent) }.onFailure { error ->
+            logs.log("update", "Не удалось открыть установщик: ${error.message}", LogLevel.WARN)
+            showToast(app.getString(R.string.toast_update_install_failed))
+        }
+    }
+
+    private fun maybeAutoCheckUpdates() {
+        val now = System.currentTimeMillis()
+        val last = settingsStore.lastUpdateCheckAt()
+        if (now - last >= UpdateChecker.CHECK_INTERVAL_MS) {
+            checkForUpdates(manual = false)
+        }
+    }
+
     fun confirmResetSettings() {
         updateLocal { it.copy(dialog = null) }
         val defaults = AppSettings()
@@ -1105,6 +1303,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             logAutoScroll = l.logAutoScroll,
             toast = l.toast,
             stats = stats.value,
+            update = l.update,
         )
     }
 
@@ -1130,6 +1329,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val toast: ToastState? = null,
         val totsWbUserId: String? = null,
         val totsMaxGroupId: String? = null,
+        val update: UpdateUiState = UpdateUiState(),
     )
 
     private data class LocalCombined(
@@ -1143,5 +1343,6 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         const val TOAST_MS = 2_600L
         const val ADD_DELAY_MS = 750L
         const val QR_DELAY_MS = 950L
+        const val PROGRESS_UPDATE_MS = 120L
     }
 }

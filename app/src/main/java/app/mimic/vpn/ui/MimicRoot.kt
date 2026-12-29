@@ -261,6 +261,8 @@ private fun MimicRootContent(
                         onResetSettings = viewModel::openResetDialog,
                         onExportBackup = viewModel::exportBackup,
                         onImportBackup = viewModel::importBackup,
+                        onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+                        onDownloadUpdate = viewModel::downloadAndInstallUpdate,
                     )
                 }
                 composable(

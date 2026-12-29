@@ -276,6 +276,11 @@
     <string name="settings_auto_connect_sub">Подключаться при запуске</string>
     <string name="settings_boot_autostart_title">Автозапуск при загрузке</string>
     <string name="settings_boot_autostart_sub">Подключать активный профиль после перезагрузки</string>
+    <string name="settings_group_updates">Обновления</string>
+    <string name="settings_update_current_title">Текущая версия</string>
+    <string name="settings_update_current_sub">Mimic для Android</string>
+    <string name="settings_auto_update_check_title">Проверять обновления автоматически</string>
+    <string name="settings_auto_update_check_sub">Не чаще раза в 6 часов при запуске</string>
     <string name="settings_group_backup">Резервная копия</string>
     <string name="settings_backup_export_title">Экспорт профилей</string>
     <string name="settings_backup_export_sub">Все профили в один файл с паролем</string>
@@ -344,6 +349,29 @@
     <string name="toast_backup_imported">Импортировано профилей: %1$d</string>
     <string name="toast_backup_empty">В файле нет профилей</string>
     <string name="toast_backup_failed">Ошибка резервной копии: %1$s</string>
+
+    <!-- Обновления -->
+    <string name="update_idle">Проверьте наличие новой версии</string>
+    <string name="update_checking">Проверяем обновления…</string>
+    <string name="update_up_to_date">У вас последняя версия</string>
+    <string name="update_available_title">Доступна версия %1$s</string>
+    <string name="update_available_sub">Скачайте и установите обновление — профили и настройки сохранятся.</string>
+    <string name="update_action_check">Проверить обновления</string>
+    <string name="update_action_download">Скачать и установить %1$s</string>
+    <string name="update_action_install">Установить %1$s</string>
+    <string name="update_downloading">Скачивание обновления…</string>
+    <string name="update_progress">%1$d%% · %2$s из %3$s</string>
+    <string name="update_error_generic">Не удалось проверить обновления</string>
+    <string name="update_error_download">Не удалось скачать обновление</string>
+    <string name="toast_update_available">Доступно обновление %1$s</string>
+    <string name="toast_update_up_to_date">У вас последняя версия</string>
+    <string name="toast_update_check_failed">Не удалось проверить обновления: %1$s</string>
+    <string name="toast_update_download_failed">Не удалось скачать обновление: %1$s</string>
+    <string name="toast_update_install_permission">Разрешите установку из неизвестных источников и нажмите «Установить» ещё раз</string>
+    <string name="toast_update_install_failed">Не удалось открыть установщик</string>
+    <string name="log_update_available">Доступно обновление: %1$s</string>
+    <string name="log_update_up_to_date">Обновлений нет: версия %1$s</string>
+    <string name="log_update_downloaded">Обновление скачано: %1$s</string>
 
     <!-- Плитка быстрых настроек -->
     <string name="tile_label">Mimic</string>

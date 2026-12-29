@@ -77,6 +77,8 @@ fun SettingsScreen(
     onResetSettings: () -> Unit,
     onExportBackup: (Uri, String) -> Unit,
     onImportBackup: (Uri, String) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
 ) {
     val c = mimicColors()
     val settings = uiState.settings
@@ -303,6 +305,48 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_backup_import_sub),
                 onClick = { openBackupLauncher.launch(arrayOf("*/*")) },
                 divider = true,
+            )
+        }
+
+        SettingsGroup(title = stringResource(R.string.settings_group_updates)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 10.dp)
+                    .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingsIcon(MimicIcons.Info)
+                Spacer(Modifier.width(11.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_update_current_title),
+                        style = MimicText.settingTitle,
+                        color = c.text,
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = stringResource(R.string.settings_update_current_sub),
+                        style = MimicText.settingSub,
+                        color = c.faint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ValueChip(text = version)
+            }
+            SettingsSwitchRow(
+                icon = MimicIcons.Refresh,
+                title = stringResource(R.string.settings_auto_update_check_title),
+                subtitle = stringResource(R.string.settings_auto_update_check_sub),
+                checked = settings.autoUpdateCheck,
+                onCheckedChange = { value -> onSettingsChange { it.copy(autoUpdateCheck = value) } },
+                divider = true,
+            )
+            UpdateSection(
+                update = uiState.update,
+                onCheckUpdates = onCheckUpdates,
+                onDownloadUpdate = onDownloadUpdate,
             )
         }
 

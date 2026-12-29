@@ -13,13 +13,36 @@ android {
         applicationId = "app.mimic.vpn"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
+    }
+
+    val signingKeystore = System.getenv("SIGNING_KEYSTORE")?.takeIf { it.isNotBlank() }
+    val signingPassword = System.getenv("SIGNING_KEYSTORE_PASSWORD").orEmpty()
+    val signingAlias = System.getenv("SIGNING_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "mimic"
+
+    signingConfigs {
+        if (signingKeystore != null) {
+            create("stable") {
+                storeFile = file(signingKeystore)
+                storePassword = signingPassword
+                keyAlias = signingAlias
+                keyPassword = signingPassword
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (signingKeystore != null) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
         release {
             isMinifyEnabled = false
+            if (signingKeystore != null) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

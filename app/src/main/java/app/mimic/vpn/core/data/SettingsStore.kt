@@ -10,6 +10,7 @@ data class AppSettings(
     val autoConnect: Boolean = false,
     val bootAutostart: Boolean = false,
     val autoReconnect: Boolean = true,
+    val autoUpdateCheck: Boolean = true,
     val dnsLeak: Boolean = true,
     val allowLan: Boolean = false,
     val haptics: Boolean = true,
@@ -37,6 +38,12 @@ class SettingsStore(context: Context) {
         prefs.edit { putString(KEY_DEFAULT_PROTOCOL, protocol.id) }
     }
 
+    fun lastUpdateCheckAt(): Long = prefs.getLong(KEY_UPDATE_LAST_CHECK, 0L)
+
+    fun setLastUpdateCheckAt(time: Long) {
+        prefs.edit { putLong(KEY_UPDATE_LAST_CHECK, time) }
+    }
+
     fun activeProfileId(): String? = prefs.getString(KEY_ACTIVE_PROFILE, null)
 
     fun setActiveProfileId(id: String?) {
@@ -49,6 +56,7 @@ class SettingsStore(context: Context) {
         autoConnect = prefs.getBoolean(KEY_AUTO_CONNECT, false),
         bootAutostart = prefs.getBoolean(KEY_BOOT_AUTOSTART, false),
         autoReconnect = prefs.getBoolean(KEY_AUTO_RECONNECT, true),
+        autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
         dnsLeak = prefs.getBoolean(KEY_DNS_LEAK, true),
         allowLan = prefs.getBoolean(KEY_ALLOW_LAN, false),
         haptics = prefs.getBoolean(KEY_HAPTICS, true),
@@ -64,6 +72,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_AUTO_CONNECT, settings.autoConnect)
             putBoolean(KEY_BOOT_AUTOSTART, settings.bootAutostart)
             putBoolean(KEY_AUTO_RECONNECT, settings.autoReconnect)
+            putBoolean(KEY_AUTO_UPDATE_CHECK, settings.autoUpdateCheck)
             putBoolean(KEY_DNS_LEAK, settings.dnsLeak)
             putBoolean(KEY_ALLOW_LAN, settings.allowLan)
             putBoolean(KEY_HAPTICS, settings.haptics)
@@ -81,6 +90,8 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_CONNECT = "auto_connect"
         const val KEY_BOOT_AUTOSTART = "boot_autostart"
         const val KEY_AUTO_RECONNECT = "auto_reconnect"
+        const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
+        const val KEY_UPDATE_LAST_CHECK = "update_last_check"
         const val KEY_DNS_LEAK = "dns_leak"
         const val KEY_ALLOW_LAN = "allow_lan"
         const val KEY_HAPTICS = "haptics"
