@@ -428,7 +428,7 @@ private fun QrCorners(modifier: Modifier = Modifier) {
             val path = Path()
             path.moveTo(x0, y1)
             path.lineTo(x0, y0 + dy)
-            path.quadraticBezierTo(x0, y0, x0 + dx, y0)
+            path.quadraticTo(x0, y0, x0 + dx, y0)
             path.lineTo(x1, y0)
             drawPath(path = path, color = c.lime, style = stroke)
         }

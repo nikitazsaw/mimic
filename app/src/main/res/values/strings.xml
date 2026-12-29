@@ -119,7 +119,6 @@
     <string name="profiles_title">Профили</string>
     <string name="profiles_add_cd">Добавить профиль</string>
     <string name="profiles_search_hint">Поиск по имени или серверу</string>
-    <string name="profiles_search_cd">Поиск профилей</string>
     <string name="profiles_search_clear_cd">Очистить поиск</string>
     <string name="profiles_summary_active">%1$s · активный: </string>
     <plurals name="profiles_count">
@@ -156,10 +155,8 @@
     <string name="add_tab_link">Ссылка</string>
     <string name="add_tab_qr">QR-код</string>
     <string name="add_tab_manual">Вручную</string>
-    <string name="add_method_cd">Способ добавления</string>
     <string name="add_link_label">Ссылка профиля</string>
     <string name="add_link_placeholder">Вставьте ссылку профиля</string>
-    <string name="add_link_cd">Ссылка профиля</string>
     <string name="add_link_paste_cd">Вставить из буфера</string>
     <string name="add_link_error">Не удалось распознать ссылку. Проверьте формат и попробуйте снова.</string>
     <string name="add_link_hint_prefix">Mimic распознает протокол сам. Поддерживаются ссылки </string>
@@ -199,7 +196,6 @@
     <string name="add_err_port_range">Порт от 1 до 65535</string>
     <string name="add_protocol_sheet_title">Протокол</string>
     <string name="add_protocol_sheet_sub">Маска для нового профиля</string>
-    <string name="add_protocol_sheet_cd">Выбор протокола</string>
 
     <!-- Журнал -->
     <string name="logs_title">Журнал</string>
@@ -208,7 +204,6 @@
     <string name="logs_filter_info">Инфо</string>
     <string name="logs_filter_warn">Предупреждения</string>
     <string name="logs_filter_error">Ошибки</string>
-    <string name="logs_filter_cd">Фильтр записей</string>
     <string name="logs_autoscroll_cd">Автопрокрутка журнала</string>
     <string name="logs_summary_no_profile">Нет профиля</string>
     <string name="logs_summary_no_profile_sub">Добавьте профиль, чтобы подключиться</string>
@@ -242,7 +237,6 @@
     <string name="settings_theme_system">Системная</string>
     <string name="settings_theme_dark">Тёмная</string>
     <string name="settings_theme_light">Светлая</string>
-    <string name="settings_theme_group_cd">Тема оформления</string>
     <string name="settings_haptics_title">Вибрация при подключении</string>
     <string name="settings_haptics_sub">Отклик при смене статуса</string>
     <string name="settings_persistent_notif_title">Постоянное уведомление</string>

@@ -1,6 +1,6 @@
 package app.mimic.vpn.ui.data
 
-import android.net.Uri
+import androidx.core.net.toUri
 import app.mimic.vpn.core.model.Protocol
 
 data class ParsedLink(
@@ -45,7 +45,7 @@ object LinkParser {
 
         val queryIndex = rest.indexOf('?')
         if (queryIndex >= 0) {
-            val uri = runCatching { Uri.parse(text) }.getOrNull()
+            val uri = runCatching { text.toUri() }.getOrNull()
             name = uri?.getQueryParameter("name") ?: uri?.getQueryParameter("title")
             val hostParam = uri?.getQueryParameter("host")
             val serverParam = uri?.getQueryParameter("server")

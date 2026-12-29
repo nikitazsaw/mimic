@@ -389,7 +389,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onLinkChange(newValue: String) {
         val form = local.value.addForm
-        if (form.busy) return
+        if (form.busy || !form.sessionActive) return
         val old = form.link
         if (newValue == old) return
         updateLocal { it.copy(addForm = it.addForm.copy(link = newValue, linkError = null)) }
@@ -409,7 +409,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pasteLinkFromClipboard(switchToLink: Boolean = false) {
         val form = local.value.addForm
-        if (form.busy) return
+        if (form.busy || !form.sessionActive) return
         if (switchToLink) {
             qrJob?.cancel()
             updateLocal {
@@ -441,7 +441,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun submitLink() {
         val form = local.value.addForm
-        if (form.busy) return
+        if (form.busy || !form.sessionActive) return
         val parsed = LinkParser.parse(form.link)
         if (parsed == null) {
             updateLocal {
@@ -467,7 +467,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun submitManual() {
         val form = local.value.addForm
-        if (form.busy) return
+        if (form.busy || !form.sessionActive) return
         val errors = mutableMapOf<AddField, String>()
         if (form.name.trim().isEmpty()) {
             errors[AddField.NAME] = app.getString(R.string.add_err_name)
@@ -508,7 +508,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun simulateQrScan() {
         val form = local.value.addForm
-        if (form.busy || form.qrScanning) return
+        if (form.busy || form.qrScanning || !form.sessionActive) return
         updateLocal { it.copy(addForm = it.addForm.copy(qrScanning = true)) }
         qrJob?.cancel()
         qrJob = viewModelScope.launch {
