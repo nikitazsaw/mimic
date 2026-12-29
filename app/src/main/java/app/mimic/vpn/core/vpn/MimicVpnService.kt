@@ -21,6 +21,7 @@ import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.mrtt.MrttErrorMessages
+import app.mimic.vpn.core.qwdtt.QwdttErrorMessages
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsDefaults
 import app.mimic.vpn.core.tots.TotsErrorMessages
@@ -193,6 +194,19 @@ class MimicVpnService : VpnService() {
                         }
                         StaleCoreCleaner.killStaleCores(applicationContext)
                         TransportFactory.createMrtt(
+                            context = this@MimicVpnService,
+                            config = profile.config,
+                            logs = logs,
+                            tunProvider = tunProvider,
+                        )
+                    }
+
+                    Protocol.QWDTT -> {
+                        if (profile == null || profile.protocol != Protocol.QWDTT) {
+                            throw IOException(QwdttErrorMessages.NO_PROFILE)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        TransportFactory.createQwdtt(
                             context = this@MimicVpnService,
                             config = profile.config,
                             logs = logs,

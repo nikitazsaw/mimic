@@ -15,6 +15,11 @@ import app.mimic.vpn.core.mrtt.MrttCoreConfig
 import app.mimic.vpn.core.mrtt.MrttErrorMessages
 import app.mimic.vpn.core.mrtt.MrttIdentity
 import app.mimic.vpn.core.mrtt.MrttLink
+import app.mimic.vpn.core.qwdtt.QwdttAdapter
+import app.mimic.vpn.core.qwdtt.QwdttConfig
+import app.mimic.vpn.core.qwdtt.QwdttCoreConfig
+import app.mimic.vpn.core.qwdtt.QwdttErrorMessages
+import app.mimic.vpn.core.qwdtt.QwdttLink
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.tots.TotsAdapter
 import app.mimic.vpn.core.tots.TotsDefaults
@@ -43,7 +48,8 @@ object TransportFactory {
         Protocol.ROVS,
         Protocol.TOTS_VB_CHAT,
         Protocol.TOTS_VK_WORKSPACE_MAX,
-        Protocol.MRTT -> true
+        Protocol.MRTT,
+        Protocol.QWDTT -> true
         else -> false
     }
 
@@ -198,6 +204,49 @@ object TransportFactory {
             throw IOException(e.message ?: MrttErrorMessages.ACCOUNT_REQUIRED, e)
         }
         return MrttAdapter(
+            context = context,
+            coreConfig = coreConfig,
+            logs = logs,
+            tunProvider = tunProvider,
+            tunConfig = TunConfig.mrtt(),
+        )
+    }
+
+    /**
+     * Транспорт qWDTT: разбирает `wdtt://` (legacy), `qwdtt://config` или
+     * JSON профиля, собирает приватный конфиг ядра и возвращает адаптер
+     * режима rawtun.
+     */
+    fun createQwdtt(
+        context: Context,
+        config: String?,
+        logs: LogRepository,
+        tunProvider: TunProvider,
+    ): Transport {
+        val raw = config?.trim().orEmpty()
+        if (raw.isEmpty()) throw IOException(QwdttErrorMessages.NO_PROFILE)
+        val configModel = if (QwdttLink.isLink(raw)) {
+            val fields = QwdttLink.importLink(raw)
+                ?: throw IOException(QwdttErrorMessages.LINK_INVALID)
+            QwdttConfig.fromJson(fields)
+                ?: throw IOException(QwdttErrorMessages.PROFILE_CORRUPT)
+        } else {
+            try {
+                val obj = org.json.JSONObject(raw)
+                QwdttConfig.fromJson(obj)
+            } catch (e: org.json.JSONException) {
+                throw IOException(QwdttErrorMessages.PROFILE_CORRUPT, e)
+            } ?: throw IOException(QwdttErrorMessages.PROFILE_CORRUPT)
+        }
+        val coreConfig = try {
+            QwdttCoreConfig.build(
+                config = configModel,
+                deviceId = "", // device_id подставляется ядром из окружения
+            )
+        } catch (e: IllegalStateException) {
+            throw IOException(e.message ?: QwdttErrorMessages.PROFILE_CORRUPT, e)
+        }
+        return QwdttAdapter(
             context = context,
             coreConfig = coreConfig,
             logs = logs,

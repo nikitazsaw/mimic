@@ -20,6 +20,7 @@ object TunHandoff {
     const val PREFIX_JOREY = "mimic-jry-"
     const val PREFIX_TOTS = "mimic-tots-"
     const val PREFIX_MRTT = "mimic-mrtt-"
+    const val PREFIX_QWDTT = "mimic-qwdt-"
     const val CONNECT_TIMEOUT_MS = 15_000L
     const val RETRY_INTERVAL_MS = 500L
     const val ACK_TIMEOUT_MS = 3_000L
