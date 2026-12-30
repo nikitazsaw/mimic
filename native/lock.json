@@ -48,7 +48,44 @@
   "jorey": {
     "upstream": "https://github.com/Endlad2/Jorey",
     "commit": "669a2a06e6ab46ba4edd5e01ca63ca5fb659be75",
-    "note": "M2: wrapper mimic-jorey is built in CI and its SHA-256 will be pinned here after the first reproducible build."
+    "releaseTag": "jorey-core",
+    "license": "Apache-2.0",
+    "installAs": "app/src/main/jniLibs/{abi}/libmimic-jorey.so",
+    "assets": {
+      "arm64-v8a": {
+        "url": "https://github.com/nikitazsaw/mimic/releases/download/jorey-core/libmimic-jorey-arm64-v8a.so",
+        "size": 7031976,
+        "sha256": "fb2cc721e0075eb7d61daefb523cf71f69b96bc97aa64820e806a22709151ecd",
+        "elf": {
+          "class": 64,
+          "machine": 183,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      },
+      "armeabi-v7a": {
+        "url": "https://github.com/nikitazsaw/mimic/releases/download/jorey-core/libmimic-jorey-armeabi-v7a.so",
+        "size": 4581508,
+        "sha256": "31ab08e50ffd6c0daf6c32687b10855b9c3d25771c967a0ab6cb91107d332c7f",
+        "elf": {
+          "class": 32,
+          "machine": 40,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      },
+      "x86_64": {
+        "url": "https://github.com/nikitazsaw/mimic/releases/download/jorey-core/libmimic-jorey-x86_64.so",
+        "size": 7719936,
+        "sha256": "a91862e2f7c8a23eb9903a62847d7e4e0ec237d5859d0a60a52931e9874f71af",
+        "elf": {
+          "class": 64,
+          "machine": 62,
+          "type": "ET_DYN",
+          "pt_load_align": 16384
+        }
+      }
+    }
   },
   "tots": {
     "upstream": "https://github.com/Endlad2/ToTS",

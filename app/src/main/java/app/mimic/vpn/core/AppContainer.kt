@@ -5,6 +5,7 @@ import app.mimic.vpn.core.data.AndroidKeystoreSecretCipher
 import app.mimic.vpn.core.data.ProfileRepository
 import app.mimic.vpn.core.data.RovsProfileStore
 import app.mimic.vpn.core.data.SettingsStore
+import app.mimic.vpn.core.jorey.JoreyProfileStore
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.tots.max.MaxBindingStore
 import app.mimic.vpn.core.tots.max.MaxTurnBridge
@@ -19,6 +20,7 @@ class AppContainer(context: Context) {
     val profiles = ProfileRepository(appContext.filesDir)
     val settings = SettingsStore(appContext)
     val rovsProfiles = RovsProfileStore(AndroidKeystoreSecretCipher())
+    val joreyProfiles = JoreyProfileStore(AndroidKeystoreSecretCipher())
 
     private val totsDir = File(appContext.filesDir, "tots")
     val totsWbSessions = WbSessionStore(File(totsDir, "wb-session.json"))

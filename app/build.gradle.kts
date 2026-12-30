@@ -276,8 +276,48 @@ val fetchProtocolCores by tasks.registering {
     }
 }
 
+
+// Скачивает и проверяет закреплённое ядро Jorey (обёртка mimic-jorey,
+// собранная в CI) в app/src/main/jniLibs; SHA-256 закреплены в native/lock.json.
+val fetchJoreyCore by tasks.registering {
+    group = "build"
+    description = "Fetches pinned Jorey core binaries and verifies SHA-256/ELF"
+    val script = rootProject.file("scripts/fetch-jorey-core.py")
+    val lockFile = rootProject.file("native/lock.json")
+    val targets = listOf("arm64-v8a", "armeabi-v7a", "x86_64").map {
+        layout.projectDirectory.file("src/main/jniLibs/$it/libmimic-jorey.so")
+    }
+    inputs.file(script)
+    inputs.file(lockFile)
+    outputs.files(targets)
+    doLast {
+        val python = listOf("python3", "python").firstOrNull { executable ->
+            runCatching {
+                ProcessBuilder(executable, "--version")
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                    .waitFor() == 0
+            }.getOrDefault(false)
+        } ?: error("Для загрузки ядра Jorey нужен Python 3 (python3 или python в PATH)")
+        val process = ProcessBuilder(
+            python,
+            script.absolutePath,
+            "--root",
+            rootProject.projectDir.absolutePath,
+        )
+            .directory(rootProject.projectDir)
+            .inheritIO()
+            .start()
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+            error("scripts/fetch-jorey-core.py завершился с кодом $exitCode")
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(fetchRovsCore, fetchTotsCore, fetchMrttCore, fetchQwdttCore, fetchProtocolCores)
+    dependsOn(fetchRovsCore, fetchTotsCore, fetchMrttCore, fetchQwdttCore, fetchProtocolCores, fetchJoreyCore)
 }
 
 // Скачивает и проверяет закреплённое ядро qWDTT (qwdtt-android-19f623aa.zip) в

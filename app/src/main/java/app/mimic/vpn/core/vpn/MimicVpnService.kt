@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import app.mimic.vpn.MainActivity
 import app.mimic.vpn.MimicApplication
 import app.mimic.vpn.R
+import app.mimic.vpn.core.jorey.JoreyErrorMessages
 import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.ConnectionState
@@ -188,6 +189,21 @@ class MimicVpnService : VpnService() {
                             workers = TotsDefaults.WORKERS,
                             logs = logs,
                             tunProvider = tunProvider,
+                        )
+                    }
+
+                    Protocol.JOREY -> {
+                        if (profile == null || profile.protocol != Protocol.JOREY) {
+                            throw IOException(JoreyErrorMessages.NO_PROFILE)
+                        }
+                        StaleCoreCleaner.killStaleCores(applicationContext)
+                        // TUN для Jorey статичен и создаётся до запуска ядра.
+                        val fd = establishTun(TunConfig.jorey())
+                        TransportFactory.createJorey(
+                            context = this@MimicVpnService,
+                            config = profile.config,
+                            logs = logs,
+                            tunFd = fd,
                         )
                     }
 

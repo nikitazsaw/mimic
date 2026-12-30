@@ -7,6 +7,9 @@ import app.mimic.vpn.R
 import app.mimic.vpn.core.data.AndroidKeystoreSecretCipher
 import app.mimic.vpn.core.data.RovsProfileException
 import app.mimic.vpn.core.data.RovsProfileStore
+import app.mimic.vpn.core.jorey.JoreyErrorMessages
+import app.mimic.vpn.core.jorey.JoreyProfileException
+import app.mimic.vpn.core.jorey.JoreyProfileStore
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.mrtt.MrttAdapter
@@ -62,6 +65,7 @@ object TransportFactory {
     /** Подключён ли протокол к реальному транспорту (иначе — ошибка, а не заглушка). */
     fun isImplemented(protocol: Protocol): Boolean = when (protocol) {
         Protocol.ROVS,
+        Protocol.JOREY,
         Protocol.TOTS_VB_CHAT,
         Protocol.TOTS_VK_WORKSPACE_MAX,
         Protocol.MRTT,
@@ -82,6 +86,10 @@ object TransportFactory {
             "Для RoVS TUN создаётся после CONFIG; используйте createRovs",
         )
 
+        Protocol.JOREY -> throw IllegalArgumentException(
+            "Для Jorey TUN создаётся заранее; используйте createJorey",
+        )
+
         else -> {
             runCatching { tunFd.close() }
             throw IOException(
@@ -91,6 +99,28 @@ object TransportFactory {
                 ),
             )
         }
+    }
+
+
+    /**
+     * Транспорт Jorey: разбирает конфиг из профиля (JSON хранилища или сырая
+     * ссылка `jorey://`) и возвращает адаптер обёртки libmimic-jorey.so.
+     * TUN должен быть создан заранее ([TunConfig.jorey]) и передан как [tunFd].
+     */
+    fun createJorey(
+        context: Context,
+        config: String?,
+        logs: LogRepository,
+        tunFd: ParcelFileDescriptor,
+    ): Transport {
+        val app = context.applicationContext as? MimicApplication
+        val store = app?.container?.joreyProfiles ?: JoreyProfileStore(AndroidKeystoreSecretCipher())
+        val joreyConfig = try {
+            store.decode(config.orEmpty())
+        } catch (e: JoreyProfileException) {
+            throw IOException(e.message ?: JoreyErrorMessages.PROFILE_CORRUPT, e)
+        }
+        return JoreyAdapter(context = context, config = joreyConfig, logs = logs, tunFd = tunFd)
     }
 
     /**

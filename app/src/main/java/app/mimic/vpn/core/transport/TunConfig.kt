@@ -32,6 +32,9 @@ data class TunConfig(
         const val ROVS_SESSION = "Mimic · RoVS"
         const val ROVS_MTU = 1040
         const val TOTS_SESSION = "Mimic · ToTS"
+        const val JOREY_SESSION = "Mimic · Jorey"
+        const val JOREY_MTU = 1400
+        const val JOREY_ADDRESS = "10.66.67.12"
         const val MRTT_SESSION = "Mimic · MRTT"
 
         fun default(): TunConfig = TunConfig(
@@ -71,6 +74,22 @@ data class TunConfig(
             prefixLength = DEFAULT_PREFIX_LENGTH,
             dnsServers = listOf(DEFAULT_DNS_PRIMARY, DEFAULT_DNS_SECONDARY),
             routes = listOf(TunRoute("0.0.0.0", 0)),
+        )
+
+        /**
+         * Статичный TUN для Jorey: адрес условный, DNS один (ядро tun2proxy
+         * резолвит DNS через TCP на 1.1.1.1), IPv6 выключен.
+         */
+        fun jorey(): TunConfig = TunConfig(
+            sessionName = JOREY_SESSION,
+            mtu = JOREY_MTU,
+            address = JOREY_ADDRESS,
+            prefixLength = 32,
+            dnsServers = listOf(DEFAULT_DNS_PRIMARY),
+            routes = listOf(
+                TunRoute("0.0.0.0", 0),
+                TunRoute(DEFAULT_DNS_PRIMARY, 32),
+            ),
         )
     }
 }
