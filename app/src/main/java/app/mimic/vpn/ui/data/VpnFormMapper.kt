@@ -226,8 +226,7 @@ object VpnFormMapper {
             .put("port", portNumber.toString())
             .put("note", note)
             .put("secret", secret)
-        val effective = vpn.takeIf { it != VpnFormState() } ?: fromConfig(JSONObject(), protocol)
-        applyTo(config, protocol, effective)
+        applyTo(config, protocol, vpn)
         return config
     }
 

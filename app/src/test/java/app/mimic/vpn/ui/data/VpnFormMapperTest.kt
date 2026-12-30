@@ -367,6 +367,35 @@ class VpnFormMapperTest {
     }
 
     @Test
+    fun buildQwdttConfigKeepsExplicitlyDisabledTurnTcp() {
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.QWDTT,
+            name = "Home",
+            host = "vpn.example.com",
+            port = "56000",
+            secret = "pw",
+            vpn = VpnFormState(),
+        )
+        val config = QwdttConfig.fromJson(built)
+        assertNotNull(config)
+        config!!
+        assertNull(config.validationError())
+        assertFalse(config.turnTcp)
+        assertFalse(built.optBoolean("turn_tcp", true))
+    }
+
+    @Test
+    fun seedsFormFromLegacyPlainConfigJson() {
+        val json = ProfileConfig.encode("vpn.example.com", "443", "с паролем", "secret")
+        val seed = VpnFormMapper.fromStoredConfig(json, Protocol.WDTT)
+        assertNotNull(seed)
+        seed!!
+        assertEquals("vpn.example.com", seed.host)
+        assertEquals("443", seed.port)
+        assertEquals("secret", seed.secret)
+    }
+
+    @Test
     fun storedConfigRoundtripRestoresFormFields() {
         val seed = VpnFormMapper.fromLink(wdttConnectLink, Protocol.WDTT)!!
         val built = VpnFormMapper.buildConfig(
