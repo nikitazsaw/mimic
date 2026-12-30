@@ -1,6 +1,8 @@
 package app.mimic.vpn.core.csqtt
 
+import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLDecoder
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -8,9 +10,11 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 
 /**
- * Ссылки `csqtt://`: шифрованный base64url-контейнер с приглашением
- * `csqtt://connect?v=2&host=…&peer=…&password=…` внутри. Ключ AES-GCM —
- * SHA-256 от строки `csqtt-chiper-key` (формат легаси-приложения CSQTT).
+ * Ссылки `csqtt://`: открытое приглашение `csqtt://connect?v=2&host=…&peer=…&password=…`
+ * и шифрованный base64url-контейнер (AES-GCM) с таким же приглашением внутри. Ключ
+ * AES-GCM — SHA-256 от строки `csqtt-chiper-key` (формат официального приложения CSQTT).
+ * ID звонков в `hashes` разделяются литеральным `+` (внутри ID — `%2B`); `token=` —
+ * токен аккаунта VK для режима Auto JS.
  */
 object CsqttLink {
 
@@ -46,10 +50,10 @@ object CsqttLink {
         val trimmed = link.trim()
         if (trimmed.length > 65_536 || !isLink(trimmed)) return null
         val payload = trimmed.substring(SCHEME.length).trim()
-        val candidate = if (isOpenInvitation(payload)) {
-            trimmed
+        val candidate = if (payload.startsWith("connect?", ignoreCase = true)) {
+            "csqtt://$payload"
         } else {
-            val decoded = decrypt(payload) ?: return null
+            val decoded = decrypt(payload)?.trim() ?: return null
             if (!decoded.contains("host=") && !decoded.contains("connect?")) return null
             when {
                 decoded.startsWith("csqtt://connect?", ignoreCase = true) -> decoded
@@ -58,9 +62,8 @@ object CsqttLink {
                 else -> "csqtt://connect?$decoded"
             }
         }
-        val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return null
-        if (uri.rawUserInfo != null || uri.port != -1 || !uri.rawQuery.isNullOrBlank() == false) return null
-        val params = parseQuery(uri.rawQuery ?: return null)
+        val rawQuery = connectQuery(candidate) ?: return null
+        val params = QueryParams(rawQuery)
         if (params["v"] != "2") return null
         val host = params["host"]?.trim().orEmpty()
         if (host.isEmpty() || host == "0.0.0.0" || host == "127.0.0.1" ||
@@ -72,18 +75,19 @@ object CsqttLink {
         val password = params["password"].orEmpty().trim()
         if (host.any(Char::isWhitespace) || password.any(Char::isWhitespace)) return null
 
+        val hashes = parseHashes(params.raw("hashes"))
+        val vkToken = params["vk_access_token"]?.trim().orEmpty().ifEmpty { params["token"]?.trim().orEmpty() }
         val version = linkVersion(params["csqtt_version"], params.containsKey("mcrf_generation"), params.keys.any { it in LINK_26_KEYS })
-        val hashes = params["hashes"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val obj = JSONObject()
             .put("type", "csqtt")
             .put("tag", params["name"].orEmpty())
             .put("server", host)
             .put("server_port", port)
             .put("password", password)
-            .put("hashes", org.json.JSONArray().apply { hashes.forEach { put(it) } })
-            .put("vk_access_token", params["vk_access_token"].orEmpty())
-            .put("hash_source", if (params["vk_access_token"].orEmpty().isNotEmpty()) "auto_js" else "manual")
-            .put("vk_anon_path", if (params["vk_access_token"].orEmpty().isNotEmpty()) "auto_js" else "vkcalls")
+            .put("hashes", JSONArray().apply { hashes.forEach { put(it) } })
+            .put("vk_access_token", vkToken)
+            .put("hash_source", if (vkToken.isNotEmpty()) "auto_js" else "manual")
+            .put("vk_anon_path", if (vkToken.isNotEmpty()) "auto_js" else "vkcalls")
             .put("csqtt_version", version)
         return Fields(
             name = params["name"].orEmpty(),
@@ -91,7 +95,7 @@ object CsqttLink {
             serverPort = port,
             password = password,
             hashes = hashes,
-            vkAccessToken = params["vk_access_token"].orEmpty(),
+            vkAccessToken = vkToken,
             version = version,
             raw = obj,
         )
@@ -111,18 +115,77 @@ object CsqttLink {
         query.append("&host=").append(encode(server))
         query.append("&peer=").append(serverPort)
         query.append("&password=").append(encode(password))
-        if (hashes.isNotEmpty()) query.append("&hashes=").append(encode(hashes.joinToString(",")))
-        if (vkAccessToken.isNotEmpty()) query.append("&vk_access_token=").append(encode(vkAccessToken))
+        if (hashes.isNotEmpty()) query.append("&hashes=").append(hashes.joinToString("+") { encode(it) })
+        if (vkAccessToken.isNotEmpty()) query.append("&token=").append(encode(vkAccessToken))
         if (name.isNotEmpty()) query.append("&name=").append(encode(name))
         if (version.isNotEmpty()) query.append("&csqtt_version=").append(encode(version))
         val plain = "csqtt://connect?$query"
         return SCHEME + encrypt(plain)
     }
 
-    /** Открытая (незашифрованная) ссылка-приглашение: `csqtt://connect?v=2&…`. */
-    private fun isOpenInvitation(payload: String): Boolean =
-        payload.startsWith("connect?", ignoreCase = true) &&
-            payload.contains("v=2") && payload.contains("host=")
+    /** Путь запроса приглашения: только `connect?...`, без userinfo и порта. */
+    private fun connectQuery(candidate: String): String? {
+        if (!candidate.startsWith(SCHEME, ignoreCase = true)) return null
+        val rest = candidate.substring(SCHEME.length)
+        val queryIndex = rest.indexOf('?')
+        if (queryIndex < 0) return null
+        val path = rest.substring(0, queryIndex)
+        if (!path.equals("connect", ignoreCase = true) && !path.equals("connect/", ignoreCase = true)) return null
+        return rest.substring(queryIndex + 1).substringBefore('#').takeIf { it.isNotBlank() }
+    }
+
+    private fun parseHashes(raw: String?): List<String> {
+        if (raw.isNullOrEmpty()) return emptyList()
+        return raw.split('+', ',').mapNotNull { part ->
+            val decoded = runCatching { URLDecoder.decode(part, "UTF-8") }.getOrDefault(part).trim()
+            normalizeHash(decoded).takeIf { it.isNotEmpty() }
+        }
+    }
+
+    /** Полная ссылка `https://vk.com/call/join/<id>` (и vk.ru) превращается в ID звонка. */
+    private fun normalizeHash(value: String): String {
+        val marker = "/call/join/"
+        val idx = value.indexOf(marker, ignoreCase = true)
+        if (idx < 0) return value
+        val prefix = value.substring(0, idx).lowercase()
+        if (prefix !in VK_CALL_PREFIXES) return value
+        return value.substring(idx + marker.length).substringBefore('/').substringBefore('?').substringBefore('#')
+    }
+
+    private val VK_CALL_PREFIXES = setOf(
+        "https://vk.com",
+        "https://vk.ru",
+        "http://vk.com",
+        "http://vk.ru",
+        "vk.com",
+        "vk.ru",
+    )
+
+    private class QueryParams(raw: String) {
+        private val decoded = mutableMapOf<String, String>()
+        private val rawValues = mutableMapOf<String, String>()
+        val keys: Set<String> get() = decoded.keys
+
+        init {
+            for (pair in raw.split('&')) {
+                if (pair.isEmpty()) continue
+                val idx = pair.indexOf('=')
+                if (idx < 0) continue
+                val key = decode(pair.substring(0, idx))
+                rawValues[key] = pair.substring(idx + 1)
+                decoded[key] = decode(pair.substring(idx + 1))
+            }
+        }
+
+        operator fun get(key: String): String? = decoded[key]
+
+        fun raw(key: String): String? = rawValues[key]
+
+        fun containsKey(key: String): Boolean = decoded.containsKey(key)
+
+        private fun decode(value: String): String =
+            runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+    }
 
     private fun linkVersion(named: String?, isMcrf: Boolean, has26Keys: Boolean): String = when {
         !named.isNullOrEmpty() -> named
@@ -166,19 +229,17 @@ object CsqttLink {
         return if (remainder == 0) value else value + "=".repeat(4 - remainder)
     }
 
-    private fun parseQuery(raw: String): Map<String, String> {
-        val map = mutableMapOf<String, String>()
-        for (pair in raw.split('&')) {
-            if (pair.isEmpty()) continue
-            val idx = pair.indexOf('=')
-            if (idx < 0) continue
-            val key = pair.substring(0, idx)
-            val value = runCatching { java.net.URLDecoder.decode(pair.substring(idx + 1), "UTF-8") }.getOrNull() ?: continue
-            map[key] = value
+    private fun encode(value: String): String {
+        val out = StringBuilder()
+        for (byte in value.toByteArray(Charsets.UTF_8)) {
+            val code = byte.toInt() and 0xFF
+            val c = code.toChar()
+            if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '-' || c == '_' || c == '.' || c == '~') {
+                out.append(c)
+            } else {
+                out.append('%').append("%02X".format(code))
+            }
         }
-        return map
+        return out.toString()
     }
-
-    private fun encode(value: String): String =
-        java.net.URLEncoder.encode(value, "UTF-8")
 }
