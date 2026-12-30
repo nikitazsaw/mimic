@@ -108,7 +108,7 @@ class SoarAdapter(
                 socksPassword = socksPassword,
                 logs = logs,
                 tag = TAG,
-            protocol = Protocol.SOAR,
+                protocol = Protocol.SOAR,
             )
             newBridge.start()
             bridge = newBridge

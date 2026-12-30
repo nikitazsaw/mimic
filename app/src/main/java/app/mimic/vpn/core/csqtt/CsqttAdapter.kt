@@ -122,7 +122,7 @@ class CsqttAdapter(
                 socksPassword = coreConfig.optString("socks_pass"),
                 logs = logs,
                 tag = TAG,
-            protocol = Protocol.CSQTT,
+                protocol = Protocol.CSQTT,
             )
             newBridge.start()
             bridge = newBridge

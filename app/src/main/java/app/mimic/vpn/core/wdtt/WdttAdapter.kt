@@ -104,7 +104,7 @@ class WdttAdapter(
                 socksPassword = socksPassword,
                 logs = logs,
                 tag = TAG,
-            protocol = Protocol.WDTT,
+                protocol = Protocol.WDTT,
             )
             newBridge.start()
             bridge = newBridge

@@ -58,7 +58,11 @@ class SocksTunBridge(
             configFile = config
             fdNumber = tunFd.detachFd()
             val ok = TProxyService.TProxyStartService(config.absolutePath, fdNumber)
-            if (!ok) throw IOException("Не удалось запустить мост TUN→SOCKS")
+            if (!ok) {
+                runCatching { config.delete() }
+                configFile = null
+                throw IOException("Не удалось запустить мост TUN→SOCKS")
+            }
             logs?.log(tag, "Мост TUN→SOCKS запущен (SOCKS $socksAddress:$socksPort, MTU $mtu)")
             startStatsReporter()
         } catch (e: Throwable) {
@@ -95,12 +99,12 @@ class SocksTunBridge(
         val proto = protocol ?: return
         val thread = Thread({
             while (started.get() && !Thread.currentThread().isInterrupted) {
-                val s = stats()
+                val s = parseBridgeStats(stats())
                 VpnStatusStore.updateTraffic(
                     protocol = proto,
                     active = 0,
-                    bytesUp = s[1],
-                    bytesDown = s[3],
+                    bytesUp = s.txBytes,
+                    bytesDown = s.rxBytes,
                 )
                 try {
                     Thread.sleep(statsIntervalMs)
@@ -123,6 +127,14 @@ class SocksTunBridge(
 
     fun isRunning(): Boolean = runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
 
+    /** Разобранные счётчики hev: tx — из TUN в SOCKS (отдано), rx — из SOCKS в TUN (принято). */
+    internal data class BridgeStats(
+        val txPackets: Long = 0L,
+        val txBytes: Long = 0L,
+        val rxPackets: Long = 0L,
+        val rxBytes: Long = 0L,
+    )
+
     private fun buildYaml(): String {
         val yaml = StringBuilder()
         yaml.append("tunnel:\n")
@@ -141,4 +153,18 @@ class SocksTunBridge(
         yaml.append("  connect-timeout: 15000\n")
         return yaml.toString()
     }
+}
+
+/**
+ * Порядок элементов hev TProxyGetStats: [tx_packets, tx_bytes, rx_packets, rx_bytes].
+ * Короткий или пустой массив трактуется как нулевые счётчики.
+ */
+internal fun parseBridgeStats(raw: LongArray?): SocksTunBridge.BridgeStats {
+    if (raw == null || raw.size < 4) return SocksTunBridge.BridgeStats()
+    return SocksTunBridge.BridgeStats(
+        txPackets = raw[0].coerceAtLeast(0L),
+        txBytes = raw[1].coerceAtLeast(0L),
+        rxPackets = raw[2].coerceAtLeast(0L),
+        rxBytes = raw[3].coerceAtLeast(0L),
+    )
 }
