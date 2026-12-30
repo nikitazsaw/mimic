@@ -595,7 +595,8 @@ private fun AddProtocolSheetContent(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Protocol.entries.forEach { protocol ->
+        // Jorey добавляется только по ссылке jorey:// — в ручной форме у него нет полей.
+        Protocol.entries.filterNot { it == Protocol.JOREY }.forEach { protocol ->
             key(protocol.id) {
                 ProtocolSheetItem(
                     protocol = protocol,

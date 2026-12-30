@@ -536,6 +536,11 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun pickAddProtocol(protocol: Protocol) {
+        if (protocol == Protocol.JOREY) {
+            updateLocal { it.copy(addProtocolSheetOpen = false) }
+            showToast(app.getString(R.string.add_protocol_jorey_link_only))
+            return
+        }
         updateLocal {
             val form = it.addForm
             val rovsPort = RovsFormMapper.DEFAULT_PORT.toString()

@@ -161,6 +161,7 @@
     <string name="add_link_paste_cd">Вставить из буфера</string>
     <string name="add_link_error">Не удалось распознать ссылку. Проверьте формат и попробуйте снова.</string>
     <string name="add_link_hint_prefix">"Mimic распознает протокол сам. Поддерживаются ссылки "</string>
+    <string name="add_protocol_jorey_link_only">Jorey добавляется по ссылке jorey://</string>
     <string name="add_link_hint_schemes">wdtt://, qwdtt://, mrtt://, rovs://, soar://, jorey://</string>
     <string name="add_link_hint_and">" и "</string>
     <string name="add_link_hint_last">mimic://</string>
