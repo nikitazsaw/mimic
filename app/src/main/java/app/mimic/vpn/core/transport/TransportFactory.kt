@@ -25,6 +25,7 @@ import app.mimic.vpn.core.wdtt.WdttConfig
 import app.mimic.vpn.core.wdtt.WdttDeviceInfo
 import app.mimic.vpn.core.wdtt.WdttErrorMessages
 import app.mimic.vpn.core.wdtt.WdttLaunchConfig
+import app.mimic.vpn.core.wdtt.WdttLink
 import app.mimic.vpn.core.csqtt.CsqttAdapter
 import app.mimic.vpn.core.csqtt.CsqttConfig
 import app.mimic.vpn.core.csqtt.CsqttCoreConfig
@@ -289,12 +290,19 @@ object TransportFactory {
     ): Transport {
         val raw = config?.trim().orEmpty()
         if (raw.isEmpty()) throw IOException(WdttErrorMessages.NO_PROFILE)
-        val configModel = try {
-            val obj = org.json.JSONObject(raw)
+        val configModel = if (WdttLink.isLink(raw)) {
+            val obj = WdttLink.importLink(raw)
+                ?: throw IOException(WdttErrorMessages.LINK_INVALID)
             WdttConfig.fromJson(obj)
-        } catch (e: org.json.JSONException) {
-            throw IOException(WdttErrorMessages.PROFILE_CORRUPT, e)
-        } ?: throw IOException(WdttErrorMessages.PROFILE_CORRUPT)
+                ?: throw IOException(WdttErrorMessages.PROFILE_CORRUPT)
+        } else {
+            try {
+                val obj = org.json.JSONObject(raw)
+                WdttConfig.fromJson(obj)
+            } catch (e: org.json.JSONException) {
+                throw IOException(WdttErrorMessages.PROFILE_CORRUPT, e)
+            } ?: throw IOException(WdttErrorMessages.PROFILE_CORRUPT)
+        }
         val socksUser = BridgePorts.user()
         val socksPassword = BridgePorts.password()
         val launchConfig = try {

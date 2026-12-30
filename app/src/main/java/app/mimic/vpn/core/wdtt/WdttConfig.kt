@@ -68,6 +68,9 @@ data class WdttConfig(
                 for (i in 0 until array.length()) {
                     array.optString(i).takeIf { it.isNotBlank() }?.let(hashes::add)
                 }
+            } else {
+                // Ссылки wdtt:// несут хеши строкой через запятую.
+                obj.optString("hashes").split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach(hashes::add)
             }
             return WdttConfig(
                 name = obj.optString("tag").ifEmpty { obj.optString("name") },
@@ -78,7 +81,7 @@ data class WdttConfig(
                 wgPort = obj.optInt("wg_port", DEFAULT_WG_PORT),
                 localPort = obj.optInt("local_port", DEFAULT_LOCAL_PORT),
                 workers = obj.optInt("workers", DEFAULT_WORKERS),
-                tcpOnly = obj.optBoolean("tcp_only"),
+                tcpOnly = obj.optBoolean("tcp_only", obj.optBoolean("tcpOnly", false)),
                 turnSni = obj.optString("turn_sni", DEFAULT_TURN_SNI),
                 rtMasque = obj.optBoolean("rt_masque"),
                 rtMasqueServerBootstrap = obj.optBoolean("rt_masque_server_bootstrap"),
