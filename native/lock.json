@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-29",
+  "generated": "2026-12-30",
   "rovs": {
     "upstream": "https://github.com/Endlad2/RoVS",
     "releaseTag": "2026.12.24.13.50.49",
@@ -244,6 +244,341 @@
         "size": 35149,
         "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
       }
+    }
+  },
+  "wdttplus": {
+    "upstream": "https://github.com/ttrroyy/RawlineMobile",
+    "releaseTag": "wdttplus-android-1.2.8",
+    "license": "WDTT-Plus-LICENSE",
+    "installAs": "app/src/main/jniLibs/{abi}/libwdttplus.so",
+    "archive": {
+      "asset": "wdttplus-android-1.2.8.zip",
+      "sha256": "c5c69e6f50db1c7c986a89aee2cb93561232d490fa7705482f21e81f7f7eaad5",
+      "url": "https://github.com/nikitazsaw/mimic/releases/download/wdttplus-android-1.2.8/wdttplus-android-1.2.8.zip"
+    },
+    "assets": {
+      "arm64-v8a": {
+        "libwdttplus.so": {
+          "asset": "wdttplus/arm64-v8a/libwdttplus.so",
+          "size": 19897376,
+          "sha256": "4e0933df2db6a2495acd7ff9b790e3e5a74133d0dbfcfedad1ceb72970b405bb",
+          "elf": {
+            "class": 64,
+            "machine": 183,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      },
+      "armeabi-v7a": {
+        "libwdttplus.so": {
+          "asset": "wdttplus/armeabi-v7a/libwdttplus.so",
+          "size": 19377096,
+          "sha256": "fc7ad3be5f67c641395745a6b3b44be3c99b33d3dfa2b4ca62c51103a35c6b85",
+          "elf": {
+            "class": 32,
+            "machine": 40,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      },
+      "x86_64": {
+        "libwdttplus.so": {
+          "asset": "wdttplus/x86_64/libwdttplus.so",
+          "size": 21228768,
+          "sha256": "d97808a9b1d1a76d6032cb5b5122acb9b9fe1d4633088cccb535005bee9fc585",
+          "elf": {
+            "class": 64,
+            "machine": 62,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      }
+    },
+    "licenseFiles": [
+      "WDTT-Plus-LICENSE"
+    ],
+    "licenseHashes": {
+      "WDTT-Plus-LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    }
+  },
+  "soar": {
+    "upstream": "https://github.com/ttrroyy/RawlineMobile",
+    "releaseTag": "soar-android-1.2.8",
+    "license": "Soar-LICENSE",
+    "installAs": "app/src/main/jniLibs/{abi}/libsoar.so",
+    "archive": {
+      "asset": "soar-android-1.2.8.zip",
+      "sha256": "48fc3c8123ed608f0caf7e668b9c0691869772184c56b51b5bc375e02a9af570",
+      "url": "https://github.com/nikitazsaw/mimic/releases/download/soar-android-1.2.8/soar-android-1.2.8.zip"
+    },
+    "assets": {
+      "arm64-v8a": {
+        "libsoar.so": {
+          "asset": "soar/arm64-v8a/libsoar.so",
+          "size": 5208640,
+          "sha256": "b41c9553e98b355c2497b4bcb584c38be5212575d0b86634e518d4a3fbe5526a",
+          "elf": {
+            "class": 64,
+            "machine": 183,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      },
+      "armeabi-v7a": {
+        "libsoar.so": {
+          "asset": "soar/armeabi-v7a/libsoar.so",
+          "size": 5412752,
+          "sha256": "5adc868d412c7f46f4f663088f42dd2075e6dd5aa9ce6209a7f855462857309d",
+          "elf": {
+            "class": 32,
+            "machine": 40,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      },
+      "x86_64": {
+        "libsoar.so": {
+          "asset": "soar/x86_64/libsoar.so",
+          "size": 5629888,
+          "sha256": "3ec2ac2e7b2dde88bb5635820efe74b61bdf9fb2a9dfc57f89612e8caa2252f3",
+          "elf": {
+            "class": 64,
+            "machine": 62,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      }
+    },
+    "licenseFiles": [
+      "Soar-LICENSE"
+    ],
+    "licenseHashes": {
+      "Soar-LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+  },
+  "csqtt": {
+    "upstream": "https://github.com/ttrroyy/RawlineMobile",
+    "releaseTag": "csqtt-android-1.2.8",
+    "license": "GPL-3.0",
+    "installAs": "app/src/main/jniLibs/{abi}/libcsqtt_transport.so",
+    "archive": {
+      "asset": "csqtt-android-1.2.8.zip",
+      "sha256": "bd5cb0e043f90428478b7852f5d331f6863a2c7213a4116691b68ba177d73ff5",
+      "url": "https://github.com/nikitazsaw/mimic/releases/download/csqtt-android-1.2.8/csqtt-android-1.2.8.zip"
+    },
+    "assets": {
+      "arm64-v8a": {
+        "libcsqtt_transport.so": {
+          "asset": "csqtt/arm64-v8a/libcsqtt_transport.so",
+          "size": 9336680,
+          "sha256": "c6d09f66bc85ff87e448309e9dc47a6b0b7399ec49237bdac3fbab99f16377c8",
+          "elf": {
+            "class": 64,
+            "machine": 183,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        },
+        "libcsqttr.so": {
+          "asset": "csqtt/arm64-v8a/libcsqttr.so",
+          "size": 12130152,
+          "sha256": "e6a0422e4b67f4a1cbccf97ce27efd00b307b290ead75672db9933595a2c07d4",
+          "elf": {
+            "class": 64,
+            "machine": 183,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        },
+        "libcsqtt_compat.so": {
+          "asset": "csqtt/arm64-v8a/libcsqtt_compat.so",
+          "size": 8601440,
+          "sha256": "284b1a24328bca4258dcbff9517b8f926a4713613ce6ffdd54d13101ff4fa47f",
+          "elf": {
+            "class": 64,
+            "machine": 183,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        },
+        "libcsqtt26.so": {
+          "asset": "csqtt/arm64-v8a/libcsqtt26.so",
+          "size": 10140624,
+          "sha256": "ef984d463d6e6f5d5c9dd0125a270ff4b9005dd5d42a4f1e5ceb2795588884ea",
+          "elf": {
+            "class": 64,
+            "machine": 183,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      },
+      "armeabi-v7a": {
+        "libcsqtt_transport.so": {
+          "asset": "csqtt/armeabi-v7a/libcsqtt_transport.so",
+          "size": 6847536,
+          "sha256": "3dab443b57db58b652ebdea91da6f4f6f0012ff269f8e75b83cf936c52319589",
+          "elf": {
+            "class": 32,
+            "machine": 40,
+            "type": "ET_DYN",
+            "pt_load_align": 4096
+          }
+        },
+        "libcsqttr.so": {
+          "asset": "csqtt/armeabi-v7a/libcsqttr.so",
+          "size": 9397628,
+          "sha256": "11d17935992ca7d0efbb646920dc8e5a7210ec3ea5703bcccc8349245d71a002",
+          "elf": {
+            "class": 32,
+            "machine": 40,
+            "type": "ET_DYN",
+            "pt_load_align": 4096
+          }
+        },
+        "libcsqtt_compat.so": {
+          "asset": "csqtt/armeabi-v7a/libcsqtt_compat.so",
+          "size": 6283144,
+          "sha256": "6c1dcc88787c37b8fc15387061e6d976ced353382f0a8357f71f21587f1dd126",
+          "elf": {
+            "class": 32,
+            "machine": 40,
+            "type": "ET_DYN",
+            "pt_load_align": 4096
+          }
+        },
+        "libcsqtt26.so": {
+          "asset": "csqtt/armeabi-v7a/libcsqtt26.so",
+          "size": 7412032,
+          "sha256": "1dec8a726276265dc84fbb08a2e13ef7cca5d67f4884474c93bfce82966c9e16",
+          "elf": {
+            "class": 32,
+            "machine": 40,
+            "type": "ET_DYN",
+            "pt_load_align": 4096
+          }
+        }
+      },
+      "x86_64": {
+        "libcsqtt_transport.so": {
+          "asset": "csqtt/x86_64/libcsqtt_transport.so",
+          "size": 11085664,
+          "sha256": "1073f6d5b8e8ee1fc099265392fd80d55e3eee6be9ba1310323a6a42ff98fa09",
+          "elf": {
+            "class": 64,
+            "machine": 62,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        },
+        "libcsqttr.so": {
+          "asset": "csqtt/x86_64/libcsqttr.so",
+          "size": 13965184,
+          "sha256": "432f9178e3418612d3db9f5d011afdd7a60d0d255a5c2a31cdaf8bbe52b55a67",
+          "elf": {
+            "class": 64,
+            "machine": 62,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        },
+        "libcsqtt_compat.so": {
+          "asset": "csqtt/x86_64/libcsqtt_compat.so",
+          "size": 10303808,
+          "sha256": "ef1e1388999beb386af38216244e6eb8fd3b6196c147736088947df95de0d5b3",
+          "elf": {
+            "class": 64,
+            "machine": 62,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        },
+        "libcsqtt26.so": {
+          "asset": "csqtt/x86_64/libcsqtt26.so",
+          "size": 11962368,
+          "sha256": "251b9a45ab8f41e4001209e5efe19638c532315fd05524623e41b4ad0ba4df4b",
+          "elf": {
+            "class": 64,
+            "machine": 62,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      }
+    },
+    "licenseFiles": [
+      "CSQTT-LICENSE",
+      "CSQTTR-LICENSE",
+      "CSQTT-Compat-LICENSE"
+    ],
+    "licenseHashes": {
+      "CSQTT-LICENSE": "15c9a3f5217bf23e2a9accb23191133b4a3b9bde0382e9496f1fb83cd8992a75",
+      "CSQTTR-LICENSE": "15c9a3f5217bf23e2a9accb23191133b4a3b9bde0382e9496f1fb83cd8992a75",
+      "CSQTT-Compat-LICENSE": "15c9a3f5217bf23e2a9accb23191133b4a3b9bde0382e9496f1fb83cd8992a75"
+    }
+  },
+  "hev": {
+    "upstream": "https://github.com/heiher/hev-socks5-tunnel",
+    "releaseTag": "hev-core-2.21.0",
+    "license": "hev-LICENSE.txt",
+    "installAs": "app/src/main/jniLibs/{abi}/libhev-socks5-tunnel.so",
+    "archive": {
+      "asset": "hev-socks5-tunnel.aar",
+      "sha256": "53d81645b2f39139742f5df8f74087ecb77f95aef204fdbb6a5f8a2a254c322f",
+      "url": "https://github.com/nikitazsaw/mimic/releases/download/hev-core-2.21.0/hev-socks5-tunnel.aar"
+    },
+    "assets": {
+      "arm64-v8a": {
+        "libhev-socks5-tunnel.so": {
+          "asset": "jni/arm64-v8a/libhev-socks5-tunnel.so",
+          "size": 361560,
+          "sha256": "583cb9c292c71f85b0e7ecb0b53d8894a617f76593b6d2e218a9e43dd616e99f",
+          "elf": {
+            "class": 64,
+            "machine": 183,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      },
+      "armeabi-v7a": {
+        "libhev-socks5-tunnel.so": {
+          "asset": "jni/armeabi-v7a/libhev-socks5-tunnel.so",
+          "size": 246912,
+          "sha256": "0cdecb0c13bd41298486719a9988cf0458babd2930e085bc78e285324ccae6a8",
+          "elf": {
+            "class": 32,
+            "machine": 40,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      },
+      "x86_64": {
+        "libhev-socks5-tunnel.so": {
+          "asset": "jni/x86_64/libhev-socks5-tunnel.so",
+          "size": 362912,
+          "sha256": "2cf84271b0eba4ffa0643ec4c03c9eb0aa3e4018292f3033e8fbc9ea3feaddbd",
+          "elf": {
+            "class": 64,
+            "machine": 62,
+            "type": "ET_DYN",
+            "pt_load_align": 16384
+          }
+        }
+      }
+    },
+    "licenseFiles": [
+      "hev-LICENSE.txt"
+    ],
+    "licenseHashes": {
+      "hev-LICENSE.txt": "3cca1a91ca82e9b9c41852945ef15858f932828ceeb765b86bc1fe3f39127514"
     }
   }
 }

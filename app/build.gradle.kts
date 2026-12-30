@@ -226,8 +226,58 @@ val fetchMrttCore by tasks.registering {
     }
 }
 
+// Скачивает и проверяет закреплённые ядра WDTT Plus / Soar / CSQTT и мост
+// hev-socks5-tunnel (MIT) в app/src/main/jniLibs; лицензии — в assets/licenses.
+val fetchProtocolCores by tasks.registering {
+    group = "build"
+    description = "Fetches pinned WDTT Plus / Soar / CSQTT cores and the hev bridge"
+    val script = rootProject.file("scripts/fetch-protocol-cores.py")
+    val lockFile = rootProject.file("native/lock.json")
+    val targets = listOf("arm64-v8a", "armeabi-v7a", "x86_64").flatMap { abi ->
+        listOf(
+            "libwdttplus.so", "libsoar.so", "libcsqtt_transport.so", "libcsqttr.so",
+            "libcsqtt_compat.so", "libcsqtt26.so", "libhev-socks5-tunnel.so",
+        ).map { layout.projectDirectory.file("src/main/jniLibs/$abi/$it") }
+    }
+    val licenses = listOf(
+        "wdttplus/WDTT-Plus-LICENSE",
+        "soar/Soar-LICENSE",
+        "csqtt/CSQTT-LICENSE",
+        "csqtt/CSQTTR-LICENSE",
+        "csqtt/CSQTT-Compat-LICENSE",
+        "hev/hev-LICENSE.txt",
+    ).map { layout.projectDirectory.file("src/main/assets/licenses/$it") }
+    inputs.file(script)
+    inputs.file(lockFile)
+    outputs.files(targets + licenses)
+    doLast {
+        val python = listOf("python3", "python").firstOrNull { executable ->
+            runCatching {
+                ProcessBuilder(executable, "--version")
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                    .waitFor() == 0
+            }.getOrDefault(false)
+        } ?: error("Для загрузки ядер нужен Python 3 (python3 или python в PATH)")
+        val process = ProcessBuilder(
+            python,
+            script.absolutePath,
+            "--root",
+            rootProject.projectDir.absolutePath,
+        )
+            .directory(rootProject.projectDir)
+            .inheritIO()
+            .start()
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+            error("scripts/fetch-protocol-cores.py завершился с кодом $exitCode")
+        }
+    }
+}
+
 tasks.named("preBuild") {
-    dependsOn(fetchRovsCore, fetchTotsCore, fetchMrttCore, fetchQwdttCore)
+    dependsOn(fetchRovsCore, fetchTotsCore, fetchMrttCore, fetchQwdttCore, fetchProtocolCores)
 }
 
 // Скачивает и проверяет закреплённое ядро qWDTT (qwdtt-android-19f623aa.zip) в
