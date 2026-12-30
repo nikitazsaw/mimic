@@ -89,6 +89,9 @@ object CsqttLink {
             .put("hash_source", if (vkToken.isNotEmpty()) "auto_js" else "manual")
             .put("vk_anon_path", if (vkToken.isNotEmpty()) "auto_js" else "vkcalls")
             .put("csqtt_version", version)
+        params["workers"]?.toIntOrNull()?.let {
+            obj.put("workers", it.coerceIn(5, CsqttConfig.MAX_WORKERS))
+        }
         return Fields(
             name = params["name"].orEmpty(),
             server = host,

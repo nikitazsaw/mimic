@@ -56,9 +56,6 @@ object SoarLink {
         val server = JSONObject()
             .put("domain", config.domain.trim())
             .put("public_key", config.publicKey.trim())
-        if (config.resolvers.isNotEmpty()) {
-            server.put("domains", org.json.JSONArray().apply { config.resolvers.forEach { put(it) } })
-        }
         val profile = JSONObject()
             .put("name", config.name)
             .put("server", server)

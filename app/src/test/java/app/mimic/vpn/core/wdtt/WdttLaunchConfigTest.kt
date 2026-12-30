@@ -1,5 +1,6 @@
 package app.mimic.vpn.core.wdtt
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +84,23 @@ class WdttLaunchConfigTest {
         )
         assertFalse(single.args.contains("-hash-fallback=true"))
         assertEquals("onlyonehash12345", single.start.getString("vk_hashes"))
+    }
+
+    @Test
+    fun fromJsonReadsTeamsTurnSource() {
+        val parsed = WdttConfig.fromJson(
+            JSONObject()
+                .put("type", "wdttplus")
+                .put("server", "wdtt.example.com")
+                .put("password", "s3cret")
+                .put("turn_source", "teams")
+                .put("tcp_only", true),
+        )
+        assertTrue(parsed != null)
+        assertTrue(parsed!!.teams)
+        assertTrue(parsed.tcpOnly)
+        val launch = WdttLaunchConfig.build(parsed, deviceId = "d", deviceInfo = "i")
+        assertTrue(launch.args.contains("-vk-teams=true"))
     }
 
     @Test

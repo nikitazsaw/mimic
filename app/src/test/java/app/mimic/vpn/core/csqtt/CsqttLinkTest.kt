@@ -194,6 +194,19 @@ class CsqttLinkTest {
     }
 
     @Test
+    fun openInvitationReadsWorkers() {
+        val fields = CsqttLink.importLink(
+            "csqtt://connect?v=2&host=vpn.example.com&peer=443&password=pw&workers=40",
+        )
+        assertNotNull(fields)
+        assertEquals(40, fields!!.raw.optInt("workers"))
+        val clamped = CsqttLink.importLink(
+            "csqtt://connect?v=2&host=vpn.example.com&peer=443&password=pw&workers=500",
+        )
+        assertEquals(100, clamped!!.raw.optInt("workers"))
+    }
+
+    @Test
     fun rejectsGarbagePayload() {
         assertNull(CsqttLink.importLink("csqtt://not-a-valid-container"))
         assertNull(CsqttLink.importLink("wdtt://connect?v=2&host=vpn.example.com"))

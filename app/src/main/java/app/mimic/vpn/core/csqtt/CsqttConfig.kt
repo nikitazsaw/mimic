@@ -38,8 +38,9 @@ data class CsqttConfig(
 
     companion object {
         const val DEFAULT_SERVER_PORT = 46000
-        const val DEFAULT_WORKERS = 10
+        val DEFAULT_WORKERS = 10
         const val MAX_HASHES = 6
+        const val MAX_WORKERS = 100
         val DPI_SPLITS = listOf("off", "light", "medium", "heavy")
         val VERSIONS = listOf("2.5.0", "2.5.3", "2.6.0", "2.1.9")
 
@@ -66,6 +67,8 @@ data class CsqttConfig(
                 version = obj.optString("csqtt_version", "2.5.0"),
                 dpiSplit = obj.optString("dpi_split", "off"),
                 obfuscation = obj.optString("obfs", "unified"),
+                workers = (if (obj.has("workers")) obj.optInt("workers") else DEFAULT_WORKERS)
+                    .coerceIn(5, MAX_WORKERS),
             )
         }
     }

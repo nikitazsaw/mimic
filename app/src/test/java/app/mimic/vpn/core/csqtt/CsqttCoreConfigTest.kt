@@ -1,5 +1,6 @@
 package app.mimic.vpn.core.csqtt
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -81,6 +82,31 @@ class CsqttCoreConfigTest {
             assertTrue("password=$password error=$error", error is IllegalStateException)
             assertEquals("Проверьте пароль профиля CSQTT", error?.message)
         }
+    }
+
+    @Test
+    fun fromJsonKeepsWorkersForCoreConfig() {
+        val parsed = CsqttConfig.fromJson(
+            JSONObject()
+                .put("type", "csqtt")
+                .put("server", "vpn.example.com")
+                .put("server_port", 46000)
+                .put("password", "s3cret")
+                .put("csqtt_version", "2.5.3")
+                .put("workers", 40),
+        )
+        assertTrue(parsed != null)
+        assertEquals(40, parsed!!.workers)
+        val built = CsqttCoreConfig.build(parsed, 1080, 5555, "u", "p")
+        assertEquals(40, built.optInt("workers"))
+        val clamped = CsqttConfig.fromJson(
+            JSONObject()
+                .put("type", "csqtt")
+                .put("server", "vpn.example.com")
+                .put("password", "s3cret")
+                .put("workers", 500),
+        )
+        assertEquals(100, clamped!!.workers)
     }
 
     @Test

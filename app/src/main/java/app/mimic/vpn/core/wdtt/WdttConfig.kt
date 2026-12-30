@@ -88,6 +88,7 @@ data class WdttConfig(
                 fingerprint = obj.optString("fingerprint", "firefox"),
                 clientIds = obj.optString("client_ids", "6287487,8202606"),
                 vkCallsPreflight = obj.optBoolean("vkcalls_preflight", true),
+                teams = obj.optBoolean("teams") || obj.optString("turn_source") == "teams",
             )
         }
     }
