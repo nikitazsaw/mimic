@@ -447,6 +447,7 @@
     <string name="add_vpn_soar_resolvers_label">Резолверы (необязательно)</string>
     <string name="add_vpn_soar_resolvers_hint">8.8.8.8:53, 1.1.1.1:53</string>
     <string name="add_vpn_password_error">Укажите пароль подключения</string>
+    <string name="add_vpn_soar_domain_label">Домен</string>
     <string name="add_vpn_soar_domain_error">Укажите домен Soar</string>
     <string name="add_vpn_soar_pubkey_error">Укажите публичный ключ сервера Soar</string>
 </resources>

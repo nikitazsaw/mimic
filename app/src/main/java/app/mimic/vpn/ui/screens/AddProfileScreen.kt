@@ -500,7 +500,16 @@ private fun ManualTab(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FieldLabel(stringResource(R.string.add_field_host_label), required = true)
+                FieldLabel(
+                    stringResource(
+                        if (form.protocol == Protocol.SOAR) {
+                            R.string.add_vpn_soar_domain_label
+                        } else {
+                            R.string.add_field_host_label
+                        },
+                    ),
+                    required = true,
+                )
                 MimicTextField(
                     value = form.host,
                     onValueChange = onHostChange,
@@ -517,26 +526,28 @@ private fun ManualTab(
                 )
                 errors[AddField.HOST]?.let { FieldError(it) }
             }
-            Column(
-                modifier = Modifier.width(102.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                FieldLabel(stringResource(R.string.add_field_port_label), required = true)
-                MimicTextField(
-                    value = form.port,
-                    onValueChange = onPortChange,
-                    placeholder = stringResource(
-                        if (form.protocol == Protocol.ROVS) R.string.add_rovs_port_hint else R.string.add_field_port_hint,
-                    ),
-                    isError = errors.containsKey(AddField.PORT),
-                    enabled = !form.busy,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onSubmitManual() }),
-                )
-                errors[AddField.PORT]?.let { FieldError(it) }
+            if (form.protocol != Protocol.SOAR) {
+                Column(
+                    modifier = Modifier.width(102.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FieldLabel(stringResource(R.string.add_field_port_label), required = true)
+                    MimicTextField(
+                        value = form.port,
+                        onValueChange = onPortChange,
+                        placeholder = stringResource(
+                            if (form.protocol == Protocol.ROVS) R.string.add_rovs_port_hint else R.string.add_field_port_hint,
+                        ),
+                        isError = errors.containsKey(AddField.PORT),
+                        enabled = !form.busy,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { onSubmitManual() }),
+                    )
+                    errors[AddField.PORT]?.let { FieldError(it) }
+                }
             }
         }
 

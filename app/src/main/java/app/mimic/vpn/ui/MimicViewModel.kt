@@ -398,6 +398,11 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 null
             }
+            val seed = if (profile.protocol != Protocol.ROVS) {
+                VpnFormMapper.fromStoredConfig(profile.config, profile.protocol)
+            } else {
+                null
+            }
             updateLocal {
                 it.copy(
                     addForm = AddFormState(
@@ -406,10 +411,19 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                         tab = AddTab.MANUAL,
                         name = profile.name,
                         protocol = profile.protocol,
-                        host = rovsConfig?.host ?: details.host,
-                        port = rovsConfig?.peerPort?.toString() ?: details.port,
-                        secret = rovsConfig?.password.orEmpty(),
+                        host = rovsConfig?.host
+                            ?: seed?.host?.takeIf { it.isNotBlank() }
+                            ?: details.host,
+                        port = rovsConfig?.peerPort?.toString()
+                            ?: seed?.port?.takeIf { it.isNotBlank() }
+                            ?: details.port,
+                        secret = rovsConfig?.password ?: seed?.secret ?: details.secret,
                         rovs = rovsConfig?.let(RovsFormMapper::fromConfig) ?: RovsFormState(),
+                        vpn = seed?.vpn ?: if (VpnFormMapper.supportsForm(profile.protocol)) {
+                            VpnFormMapper.fromConfig(JSONObject(), profile.protocol)
+                        } else {
+                            VpnFormState()
+                        },
                     ),
                     addProtocolSheetOpen = false,
                 )
@@ -428,6 +442,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             ""
                         },
+                        vpn = VpnFormMapper.fromConfig(JSONObject(), defaultProto),
                     ),
                     addProtocolSheetOpen = false,
                 )
@@ -531,7 +546,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                 addForm = form.copy(
                     protocol = protocol,
                     port = port,
-                    vpn = VpnFormMapper.fromConfig(org.json.JSONObject(), protocol),
+                    vpn = VpnFormMapper.fromConfig(JSONObject(), protocol),
                     fieldErrors = emptyMap(),
                 ),
                 addProtocolSheetOpen = false,
@@ -1182,40 +1197,24 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             }
             return stored
         }
+        val sameProtocol = existing != null && existing.protocol == form.protocol
         val oldDetails = existing?.let(::details)
         val secret = form.secret.ifBlank { oldDetails?.secret.orEmpty() }
         val note = if (secret.isNotBlank()) app.getString(R.string.profile_note_has_password) else ""
-        if (form.protocol == Protocol.SOAR) {
-            val resolvers = form.vpn.resolvers.split(',', ' ', '\n')
-                .map { it.trim() }.filter { it.isNotEmpty() }
-            val config = JSONObject()
-                .put("type", "soar")
-                .put("tag", form.name.trim())
-                .put("domain", host)
-                .put("pubkey", form.vpn.pubkey.trim())
-                .put("resolvers", org.json.JSONArray().apply { resolvers.forEach { put(it) } })
-            return config.toString()
-        }
         if (VpnFormMapper.supportsForm(form.protocol)) {
-            val type = when (form.protocol) {
-                Protocol.WDTT -> "wdttplus"
-                Protocol.CSQTT -> "csqtt"
-                Protocol.MRTT -> "mrtt"
-                else -> "qwdtt"
-            }
-            val config = JSONObject()
-                .put("type", type)
-                .put("tag", form.name.trim())
-                .put("server", host)
-                .put("server_port", port.toIntOrNull() ?: 56000)
-                .put("password", secret)
-            val defaults = when (form.protocol) {
-                Protocol.QWDTT -> VpnFormState(rawPort = "56003", wgPort = "56001", localPort = "9000")
-                Protocol.WDTT -> VpnFormState(wgPort = "56001", localPort = "9000")
-                else -> VpnFormState()
-            }
-            VpnFormMapper.applyTo(config, form.protocol, form.vpn.takeIf { form.vpn != VpnFormState() } ?: defaults)
-            return config.toString()
+            return VpnFormMapper.buildConfig(
+                protocol = form.protocol,
+                name = form.name,
+                host = host,
+                port = port,
+                secret = secret,
+                vpn = form.vpn,
+                existingConfig = if (sameProtocol) existing?.config else null,
+                note = note,
+            ).toString()
+        }
+        if (sameProtocol && form.protocol in PRESERVED_CONFIG_PROTOCOLS) {
+            existing?.config?.takeIf { it.isNotBlank() }?.let { return it }
         }
         return ProfileConfig.encode(host, port, note, secret)
     }
@@ -1417,5 +1416,10 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         const val ADD_DELAY_MS = 750L
         const val QR_DELAY_MS = 950L
         const val PROGRESS_UPDATE_MS = 120L
+        val PRESERVED_CONFIG_PROTOCOLS = setOf(
+            Protocol.JOREY,
+            Protocol.TOTS_VB_CHAT,
+            Protocol.TOTS_VK_WORKSPACE_MAX,
+        )
     }
 }

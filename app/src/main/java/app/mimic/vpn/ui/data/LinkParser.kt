@@ -1,10 +1,17 @@
 package app.mimic.vpn.ui.data
 
+import app.mimic.vpn.core.csqtt.CsqttLink
+import app.mimic.vpn.core.jorey.JoreyLinkParser
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.mrtt.MrttLink
+import app.mimic.vpn.core.qwdtt.QwdttLink
 import app.mimic.vpn.core.rovs.RovsLink
 import app.mimic.vpn.core.rovs.RovsLinkParser
+import app.mimic.vpn.core.soar.SoarLink
 import app.mimic.vpn.core.tots.TotsLinkException
 import app.mimic.vpn.core.tots.TotsLinkParser
+import app.mimic.vpn.core.wdtt.WdttLink
+import org.json.JSONObject
 import java.net.URLDecoder
 
 data class ParsedLink(
@@ -81,6 +88,8 @@ object LinkParser {
             )
         }
 
+        coreParsed(protocol, text)?.let { return LinkParseResult.Valid(it) }
+
         var name: String? = null
         var host = ""
         var port = ""
@@ -148,6 +157,60 @@ object LinkParser {
                 rovs = link,
             ),
         )
+    }
+
+    private fun coreParsed(protocol: Protocol, text: String): ParsedLink? = when (protocol) {
+        Protocol.QWDTT -> QwdttLink.importLink(text)?.let { parsedVpnJson(Protocol.QWDTT, text, it) }
+        Protocol.WDTT -> WdttLink.importLink(text)?.let { parsedVpnJson(Protocol.WDTT, text, it) }
+        Protocol.CSQTT -> CsqttLink.importLink(text)?.let { fields ->
+            val name = fields.name.trim().ifEmpty { queryName(text).orEmpty() }
+            ParsedLink(
+                protocol = Protocol.CSQTT,
+                name = name.trim().takeIf { it.isNotEmpty() },
+                host = fields.server,
+                port = fields.serverPort.toString(),
+            )
+        }
+        Protocol.MRTT -> MrttLink.importLink(text)?.let { fields ->
+            ParsedLink(
+                protocol = Protocol.MRTT,
+                name = fields.name.trim().takeIf { it.isNotEmpty() },
+                host = fields.server,
+                port = fields.serverPort.toString(),
+            )
+        }
+        Protocol.SOAR -> SoarLink.importLink(text)?.let { config ->
+            ParsedLink(
+                protocol = Protocol.SOAR,
+                name = config.name.trim().takeIf { it.isNotEmpty() },
+                host = config.domain,
+                port = "",
+            )
+        }
+        Protocol.JOREY -> JoreyLinkParser.parse(text).getOrNull()?.let { config ->
+            val (host, port) = splitHostPort(config.wss)
+            ParsedLink(protocol = Protocol.JOREY, name = null, host = host, port = port)
+        }
+        else -> null
+    }
+
+    private fun parsedVpnJson(protocol: Protocol, text: String, json: JSONObject): ParsedLink {
+        val jsonName = json.optString("tag").trim().ifEmpty { json.optString("name").trim() }
+        val name = jsonName.ifEmpty { queryName(text).orEmpty() }.trim()
+        val rawPort = json.optString("server_port").trim().toIntOrNull()
+        val port = json.optInt("server_port", 0).takeIf { it in 1..65535 }?.toString()
+            ?: rawPort?.takeIf { it in 1..65535 }?.toString().orEmpty()
+        return ParsedLink(
+            protocol = protocol,
+            name = name.takeIf { it.isNotEmpty() },
+            host = json.optString("server").trim(),
+            port = port,
+        )
+    }
+
+    private fun queryName(text: String): String? {
+        val params = queryParams(text) ?: return null
+        return (params["name"] ?: params["title"])?.trim()
     }
 
     private fun queryParams(text: String): Map<String, String>? {

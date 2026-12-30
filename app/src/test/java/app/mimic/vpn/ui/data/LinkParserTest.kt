@@ -85,6 +85,61 @@ class LinkParserTest {
     }
 
     @Test
+    fun parsesWdttConnectAndQwdttConfigWithCoreParsers() {
+        val wdtt = LinkParser.parseDetailed(
+            "wdtt://connect?v=1&host=fi.example&dtls=56000&wg=56001&local=9000&password=pw&name=Home",
+        )
+        assertTrue(wdtt is LinkParseResult.Valid)
+        val wdttParsed = (wdtt as LinkParseResult.Valid).parsed
+        assertEquals(Protocol.WDTT, wdttParsed.protocol)
+        assertEquals("Home", wdttParsed.name)
+        assertEquals("fi.example", wdttParsed.host)
+        assertEquals("56000", wdttParsed.port)
+
+        val qwdtt = LinkParser.parseDetailed("qwdtt://config?peer=203.0.113.7:56000&pass=pw&name=Home")
+        assertTrue(qwdtt is LinkParseResult.Valid)
+        val qwdttParsed = (qwdtt as LinkParseResult.Valid).parsed
+        assertEquals(Protocol.QWDTT, qwdttParsed.protocol)
+        assertEquals("Home", qwdttParsed.name)
+        assertEquals("203.0.113.7", qwdttParsed.host)
+        assertEquals("56000", qwdttParsed.port)
+    }
+
+    @Test
+    fun parsesCsqttAndSoarLinksWithCoreParsers() {
+        val csqtt = LinkParser.parseDetailed(
+            "csqtt://connect?v=2&host=vpn.example.com&peer=46000&password=pw&name=CS",
+        )
+        assertTrue(csqtt is LinkParseResult.Valid)
+        val csqttParsed = (csqtt as LinkParseResult.Valid).parsed
+        assertEquals(Protocol.CSQTT, csqttParsed.protocol)
+        assertEquals("CS", csqttParsed.name)
+        assertEquals("vpn.example.com", csqttParsed.host)
+        assertEquals("46000", csqttParsed.port)
+
+        val profile = org.json.JSONObject()
+            .put("name", "Soar")
+            .put(
+                "server",
+                org.json.JSONObject()
+                    .put("domain", "soar.example.com")
+                    .put("public_key", java.util.Base64.getEncoder().encodeToString(ByteArray(32))),
+            )
+        val body = org.json.JSONObject()
+            .put("schema", "whitedns.profile")
+            .put("profile", profile)
+        val link = "soar://" + java.util.Base64.getEncoder().withoutPadding()
+            .encodeToString(body.toString().toByteArray(Charsets.UTF_8))
+        val soar = LinkParser.parseDetailed(link)
+        assertTrue(soar is LinkParseResult.Valid)
+        val soarParsed = (soar as LinkParseResult.Valid).parsed
+        assertEquals(Protocol.SOAR, soarParsed.protocol)
+        assertEquals("Soar", soarParsed.name)
+        assertEquals("soar.example.com", soarParsed.host)
+        assertEquals("", soarParsed.port)
+    }
+
+    @Test
     fun rejectsUnknownOrShortLinks() {
         assertTrue(LinkParser.parseDetailed("https://example.com") is LinkParseResult.Invalid)
         val unknown = LinkParser.parseDetailed("unknown://config?host=example.com")
