@@ -43,6 +43,9 @@ jobs:
       - name: Fetch MRTT core binaries
         run: python3 scripts/fetch-mrtt-core.py
 
+      - name: Fetch Jorey core binaries
+        run: python3 scripts/fetch-jorey-core.py
+
       - name: Verify native artifacts
         run: python3 scripts/verify-native-artifacts.py
 
@@ -164,6 +167,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ ! -f dist/jorey-pinned-match.flag ]; then
+            echo "Fresh jorey build differs from the pinned release; keeping pinned binaries."
+            exit 0
+          fi
           gh release view jorey-core --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create jorey-core --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
