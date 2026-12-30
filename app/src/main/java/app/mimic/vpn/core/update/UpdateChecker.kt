@@ -31,6 +31,7 @@ class UpdateException(message: String, cause: Throwable? = null) : Exception(mes
 object UpdateChecker {
 
     const val LATEST_RELEASE_URL = "https://api.github.com/repos/nikitazsaw/mimic/releases/latest"
+    const val RELEASES_URL = "https://api.github.com/repos/nikitazsaw/mimic/releases?per_page=30"
     const val CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
     private const val USER_AGENT = "Mimic-Android"
     private const val CONNECT_TIMEOUT_MS = 15_000
@@ -85,7 +86,7 @@ object UpdateChecker {
     }
 
     fun fetchLatest(): UpdateInfo {
-        val connection = openConnection(LATEST_RELEASE_URL, "application/vnd.github+json")
+        val connection = openConnection(RELEASES_URL, "application/vnd.github+json")
         try {
             val code = connection.responseCode
             when {
@@ -94,7 +95,7 @@ object UpdateChecker {
                 code !in 200..299 -> throw UpdateException("GitHub ответил кодом $code")
             }
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return parseLatestRelease(body)
+            return pickLatestRelease(body)
         } catch (e: UpdateException) {
             throw e
         } catch (e: Exception) {
@@ -102,6 +103,28 @@ object UpdateChecker {
         } finally {
             connection.disconnect()
         }
+    }
+
+    /**
+     * Выбирает самый новый релиз приложения среди списка релизов GitHub.
+     * Служебные релизы ядер (jorey-core, qwdtt-core-…, hev-core-…) имеют
+     * неверсионные теги и пропускаются, чтобы не ломать проверку обновлений.
+     */
+    fun pickLatestRelease(json: String): UpdateInfo {
+        val array = runCatching { org.json.JSONArray(json) }.getOrNull()
+            ?: return parseLatestRelease(json)
+        var best: UpdateInfo? = null
+        for (index in 0 until array.length()) {
+            val release = array.optJSONObject(index) ?: continue
+            if (release.optBoolean("draft", false)) continue
+            val tag = release.optString("tag_name").trim()
+            if (!versionPattern.matches(normalizeVersion(tag))) continue
+            val info = runCatching { parseLatestRelease(release.toString()) }.getOrNull() ?: continue
+            if (best == null || compareVersions(info.version, best.version) > 0) {
+                best = info
+            }
+        }
+        return best ?: throw UpdateException("В релизах GitHub пока нет версий приложения")
     }
 
     fun downloadApk(

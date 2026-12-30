@@ -116,4 +116,56 @@ class UpdateCheckerTest {
         assertEquals("0.1.2", UpdateChecker.normalizeVersion("V0.1.2"))
         assertEquals("0.1.2", UpdateChecker.normalizeVersion("0.1.2"))
     }
+
+    @Test
+    fun pickLatestReleaseSkipsCoreReleases() {
+        val list = """
+            [
+              {
+                "tag_name": "hev-core-2.21.0",
+                "name": "hev-core-2.21.0",
+                "assets": []
+              },
+              {
+                "tag_name": "wdttplus-android-1.2.8",
+                "name": "wdttplus-android-1.2.8",
+                "assets": []
+              },
+              {
+                "tag_name": "v0.1.2",
+                "name": "Mimic v0.1.2",
+                "assets": [
+                  {
+                    "name": "Mimic-v0.1.2-signed.apk",
+                    "browser_download_url": "https://example.com/Mimic-v0.1.2-signed.apk",
+                    "size": 100,
+                    "digest": "sha256:abc"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v0.1.1",
+                "name": "Mimic v0.1.1",
+                "assets": [
+                  {
+                    "name": "Mimic-v0.1.1-signed.apk",
+                    "browser_download_url": "https://example.com/Mimic-v0.1.1-signed.apk",
+                    "size": 100,
+                    "digest": "sha256:def"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val info = UpdateChecker.pickLatestRelease(list)
+        assertEquals("0.1.2", info.version)
+        assertEquals("v0.1.2", info.tagName)
+    }
+
+    @Test
+    fun pickLatestReleaseFailsWhenOnlyCoreReleasesExist() {
+        val list = """[{"tag_name": "hev-core-2.21.0", "assets": []}]"""
+        val error = runCatching { UpdateChecker.pickLatestRelease(list) }.exceptionOrNull()
+        assertTrue(error is UpdateException)
+    }
 }
