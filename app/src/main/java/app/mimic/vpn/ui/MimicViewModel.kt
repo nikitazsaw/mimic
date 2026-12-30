@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.TrafficStats
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -27,6 +28,7 @@ import app.mimic.vpn.core.tots.TotsLinkParser
 import app.mimic.vpn.core.update.UpdateChecker
 import app.mimic.vpn.core.update.UpdateInfo
 import app.mimic.vpn.core.vpn.MimicVpnService
+import app.mimic.vpn.core.vpn.TrafficMeter
 import app.mimic.vpn.core.vpn.VpnStatusStore
 import org.json.JSONObject
 import app.mimic.vpn.ui.data.LinkParseResult
@@ -1314,30 +1316,55 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         return runCatching { clip.getItemAt(0).coerceToText(app).toString() }.getOrNull()
     }
 
+    /**
+     * Тикер «Принято/Отдано» на главной. Если протокол публикует счётчики
+     * в [VpnStatusStore] (SOCKS-мост hev для WDTT/CSQTT/Soar/qWDTT, RoVS, ToTS),
+     * показываем их; иначе (qWDTT raw, MRTT, Jorey) — общесистемный TrafficStats.
+     */
     private fun startStatsTicker() {
         if (statsJob?.isActive == true) return
         val baseRx = safeTraffic { TrafficStats.getTotalRxBytes() }
         val baseTx = safeTraffic { TrafficStats.getTotalTxBytes() }
-        var lastRx = baseRx
-        var lastTx = baseTx
         stats.value = TrafficSnapshot()
         statsJob = viewModelScope.launch {
+            val meter = TrafficMeter()
+            var vpnSource = false
             while (isActive) {
                 delay(1_000L)
+                val now = SystemClock.elapsedRealtime()
+                val traffic = VpnStatusStore.status.value.traffic
+                if (traffic != null) {
+                    if (!vpnSource) {
+                        meter.reset()
+                        vpnSource = true
+                    }
+                    val rate = meter.sample(traffic.bytesDown, traffic.bytesUp, now)
+                    stats.value = TrafficSnapshot(
+                        rx = rate.rx,
+                        tx = rate.tx,
+                        rxSpeed = rate.rxSpeed,
+                        txSpeed = rate.txSpeed,
+                        pingMs = null,
+                    )
+                    continue
+                }
+                if (vpnSource) {
+                    meter.reset()
+                    vpnSource = false
+                }
                 val totalRx = safeTraffic { TrafficStats.getTotalRxBytes() }
                 val totalTx = safeTraffic { TrafficStats.getTotalTxBytes() }
                 if (totalRx < 0L || totalTx < 0L || baseRx < 0L || baseTx < 0L) continue
-                val rx = (totalRx - baseRx).coerceAtLeast(0L)
-                val tx = (totalTx - baseTx).coerceAtLeast(0L)
-                val rxSpeed = (totalRx - lastRx).coerceAtLeast(0L)
-                val txSpeed = (totalTx - lastTx).coerceAtLeast(0L)
-                lastRx = totalRx
-                lastTx = totalTx
+                val rate = meter.sample(
+                    rx = (totalRx - baseRx).coerceAtLeast(0L),
+                    tx = (totalTx - baseTx).coerceAtLeast(0L),
+                    nowMs = now,
+                )
                 stats.value = TrafficSnapshot(
-                    rx = rx,
-                    tx = tx,
-                    rxSpeed = rxSpeed,
-                    txSpeed = txSpeed,
+                    rx = rate.rx,
+                    tx = rate.tx,
+                    rxSpeed = rate.rxSpeed,
+                    txSpeed = rate.txSpeed,
                     pingMs = null,
                 )
             }
