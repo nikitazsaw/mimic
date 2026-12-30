@@ -190,6 +190,7 @@ class QwdttAdapter(
             socksPassword = coreConfig.optString("socks_pass"),
             logs = logs,
             tag = TAG,
+            protocol = Protocol.QWDTT,
         )
         newBridge.start()
         bridge = newBridge

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.log.LogRepository
+import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.vpn.VpnStatusStore
 import hev.htproxy.TProxyService
 import java.io.Closeable
 import java.io.File
@@ -33,11 +35,15 @@ class SocksTunBridge(
     private val udpMode: String = "udp",
     private val logs: LogRepository?,
     private val tag: String = "SOCKS-TUN",
+    private val protocol: Protocol? = null,
+    private val statsIntervalMs: Long = 1_000L,
 ) : Closeable {
 
     private val started = AtomicBoolean(false)
     private var fdNumber: Int = -1
     private var configFile: File? = null
+    @Volatile
+    private var statsThread: Thread? = null
 
     /** Запускает туннель; возвращается после запуска рабочего потока. */
     @Throws(IOException::class)
@@ -54,6 +60,7 @@ class SocksTunBridge(
             val ok = TProxyService.TProxyStartService(config.absolutePath, fdNumber)
             if (!ok) throw IOException("Не удалось запустить мост TUN→SOCKS")
             logs?.log(tag, "Мост TUN→SOCKS запущен (SOCKS $socksAddress:$socksPort, MTU $mtu)")
+            startStatsReporter()
         } catch (e: Throwable) {
             started.set(false)
             if (fdNumber >= 0) {
@@ -67,6 +74,7 @@ class SocksTunBridge(
     /** Останавливает туннель и закрывает TUN fd. */
     override fun close() {
         if (!started.compareAndSet(true, false)) return
+        stopStatsReporter()
         runCatching { TProxyService.TProxyStopService() }
         if (fdNumber >= 0) {
             runCatching { ParcelFileDescriptor.adoptFd(fdNumber).close() }
@@ -78,6 +86,40 @@ class SocksTunBridge(
 
     /** Счётчики туннеля: [txPackets, txBytes, rxPackets, rxBytes]. */
     fun stats(): LongArray = runCatching { TProxyService.TProxyGetStats() }.getOrDefault(LongArray(4))
+
+    /**
+     * Публикует счётчики моста в [VpnStatusStore] раз в [statsIntervalMs] мс.
+     * tx — пакеты из TUN в SOCKS (отдано), rx — из SOCKS в TUN (принято).
+     */
+    private fun startStatsReporter() {
+        val proto = protocol ?: return
+        val thread = Thread({
+            while (started.get() && !Thread.currentThread().isInterrupted) {
+                val s = stats()
+                VpnStatusStore.updateTraffic(
+                    protocol = proto,
+                    active = 0,
+                    bytesUp = s[1],
+                    bytesDown = s[3],
+                )
+                try {
+                    Thread.sleep(statsIntervalMs)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }, "mimic-bridge-stats-$tag")
+        thread.isDaemon = true
+        statsThread = thread
+        thread.start()
+    }
+
+    private fun stopStatsReporter() {
+        val thread = statsThread ?: return
+        statsThread = null
+        runCatching { thread.interrupt() }
+        runCatching { thread.join(1_000L) }
+    }
 
     fun isRunning(): Boolean = runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
 

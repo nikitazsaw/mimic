@@ -1,6 +1,12 @@
 package app.mimic.vpn.ui.data
 
+import app.mimic.vpn.core.csqtt.CsqttLink
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.mrtt.MrttLink
+import app.mimic.vpn.core.qwdtt.QwdttLink
+import app.mimic.vpn.core.soar.SoarLink
+import app.mimic.vpn.core.wdtt.WdttLink
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Источник TURN для qWDTT/WDTT: VK Teams без аккаунта, VK Teams с аккаунтом, VK, MAX. */
@@ -27,6 +33,14 @@ data class VpnFormState(
     val pubkey: String = "",
     /** Резолверы Soar через запятую (необязательно). */
     val resolvers: String = "",
+)
+
+/** Поля формы, восстановленные из сохранённого конфига или ссылки профиля. */
+data class ProfileFormSeed(
+    val host: String = "",
+    val port: String = "",
+    val secret: String = "",
+    val vpn: VpnFormState = VpnFormState(),
 )
 
 /**
