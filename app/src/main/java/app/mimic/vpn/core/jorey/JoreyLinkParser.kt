@@ -95,17 +95,23 @@ object JoreyLinkParser {
             if (close <= 1 || close + 2 > value.length || value[close + 1] != ':') return false
             val host = value.substring(1, close)
             val port = value.substring(close + 2).toIntOrNull() ?: return false
-            return isIpv6(host) && port in 1..65535
+            return isIpv6(host) && !isLoopback(host) && port in 1..65535
         }
         val colon = value.lastIndexOf(':')
         if (colon <= 0) return false
         val host = value.substring(0, colon)
         val port = value.substring(colon + 1).toIntOrNull() ?: return false
-        return IPV4_REGEX.matches(host) && port in 1..65535
+        return IPV4_REGEX.matches(host) && !isLoopback(host) && port in 1..65535
     }
 
     private fun isIpv6(host: String): Boolean =
         host.contains(':') && IPV6_CHARS_REGEX.matches(host)
+
+    private fun isLoopback(host: String): Boolean {
+        val normalized = host.trim().removePrefix("[").removeSuffix("]").lowercase()
+        return normalized == "0.0.0.0" || normalized == "::" || normalized == "::1" ||
+            normalized == "localhost" || normalized.startsWith("127.")
+    }
 
     private fun failure(message: String): Result<JoreyConfig> =
         Result.failure(IllegalArgumentException(message))

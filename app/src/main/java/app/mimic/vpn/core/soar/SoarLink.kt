@@ -34,7 +34,7 @@ object SoarLink {
             }
         }
         val domain = domains.firstOrNull() ?: server.optString("domain").trim()
-        if (domain.isEmpty()) return null
+        if (domain.isEmpty() || SoarConfig.isLoopbackDomain(domain)) return null
         val resolvers = mutableListOf<String>()
         profile.optJSONArray("resolvers")?.let { array ->
             for (i in 0 until array.length()) {

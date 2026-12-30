@@ -89,6 +89,7 @@ object LinkParser {
         }
 
         coreParsed(protocol, text)?.let { return LinkParseResult.Valid(it) }
+        if (isCoreOnlyLink(scheme, text)) return LinkParseResult.Invalid(null)
 
         var name: String? = null
         var host = ""
@@ -132,14 +133,34 @@ object LinkParser {
             port = if (number != null && number in 1..65535) number.toString() else ""
         }
 
+        val trimmedHost = host.trim()
+        if (isLoopbackHost(trimmedHost)) return LinkParseResult.Invalid(null)
         return LinkParseResult.Valid(
             ParsedLink(
                 protocol = protocol,
                 name = name?.trim()?.takeIf { it.isNotEmpty() },
-                host = host.trim(),
+                host = trimmedHost,
                 port = port,
             ),
         )
+    }
+
+    /** Схемы, у которых ссылка целиком принадлежит парсеру ядра (без упрощённого разбора). */
+    private fun isCoreOnlyLink(scheme: String, text: String): Boolean = when (scheme) {
+        "qwdtt", "csqtt", "soar", "mrtt", "jorey" -> true
+        "wdtt" -> {
+            val rest = text.substringAfter("://", "")
+            rest.startsWith("connect?", ignoreCase = true) ||
+                rest.substringBefore('?').contains(':')
+        }
+        else -> false
+    }
+
+    private fun isLoopbackHost(host: String): Boolean {
+        val normalized = host.trim().removePrefix("[").removeSuffix("]").lowercase()
+        if (normalized.isEmpty()) return false
+        return normalized == "0.0.0.0" || normalized == "::" || normalized == "::1" ||
+            normalized == "localhost" || normalized.startsWith("127.")
     }
 
     private fun parseRovs(text: String): LinkParseResult {

@@ -156,7 +156,7 @@ object RovsLinkParser {
             ?.takeIf { it in 1..65535 }
             ?: return failure("Недопустимый порт в ссылке RoVS")
         val password = parameters["password"]?.let(::decodeQueryComponent)?.trim().orEmpty()
-        if (password.isNotEmpty() && password.any(Char::isWhitespace)) {
+        if (password.isEmpty() || password.any(Char::isWhitespace)) {
             return failure("Некорректный пароль в ссылке RoVS")
         }
         val providerRaw = parameters["provider"]?.let {
@@ -167,9 +167,6 @@ object RovsLinkParser {
         } else {
             RovsProvider.fromWire(providerRaw)
                 ?: return failure("Недопустимый провайдер в ссылке RoVS")
-        }
-        if (provider == RovsProvider.VK_WORKSPACE && password.isBlank()) {
-            return failure("Для VK Workspace в ссылке нужен пароль")
         }
         val hashes = if (parameters.containsKey("hashes")) {
             parseLinkHashes(parameters.getValue("hashes")).also {

@@ -66,13 +66,10 @@ object CsqttLink {
         val params = QueryParams(rawQuery)
         if (params["v"] != "2") return null
         val host = params["host"]?.trim().orEmpty()
-        if (host.isEmpty() || host == "0.0.0.0" || host == "127.0.0.1" ||
-            host.equals("localhost", ignoreCase = true) || host == "::1"
-        ) {
-            return null
-        }
+        if (host.isEmpty() || isLoopbackHost(host)) return null
         val port = params["peer"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         val password = params["password"].orEmpty().trim()
+        if (password.isEmpty()) return null
         if (host.any(Char::isWhitespace) || password.any(Char::isWhitespace)) return null
 
         val hashes = parseHashes(params.raw("hashes"))
@@ -114,8 +111,11 @@ object CsqttLink {
         name: String,
         version: String,
     ): String? {
+        val host = server.trim()
+        if (host.isEmpty() || host.any(Char::isWhitespace) || isLoopbackHost(host)) return null
+        if (serverPort !in 1..65535 || password.isBlank() || password.any(Char::isWhitespace)) return null
         val query = StringBuilder("v=2")
-        query.append("&host=").append(encode(server))
+        query.append("&host=").append(encode(host))
         query.append("&peer=").append(serverPort)
         query.append("&password=").append(encode(password))
         if (hashes.isNotEmpty()) query.append("&hashes=").append(hashes.joinToString("+") { encode(it) })
@@ -230,6 +230,12 @@ object CsqttLink {
     private fun pad(value: String): String {
         val remainder = value.length % 4
         return if (remainder == 0) value else value + "=".repeat(4 - remainder)
+    }
+
+    private fun isLoopbackHost(host: String): Boolean {
+        val normalized = host.trim().removePrefix("[").removeSuffix("]").lowercase()
+        return normalized == "0.0.0.0" || normalized == "::" || normalized == "::1" ||
+            normalized == "localhost" || normalized.startsWith("127.")
     }
 
     private fun encode(value: String): String {

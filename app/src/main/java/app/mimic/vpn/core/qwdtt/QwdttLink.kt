@@ -40,6 +40,7 @@ object QwdttLink {
         val wgPort = parts[2].toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         val localPort = parts[3].toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         val password = urlDecode(parts[4])
+        if (!isUsableHost(host) || password.isBlank()) return null
         if (password.toByteArray(Charsets.UTF_8).size > MAX_PASSWORD_BYTES) return null
         val hashes = if (parts.size == 6) urlDecode(parts[5]) else ""
         val json = JSONObject()
@@ -69,6 +70,7 @@ object QwdttLink {
         val peer = params["peer"] ?: params["host"] ?: return null
         val peerParts = parsePeer(peer) ?: return null
         val password = params["pass"] ?: params["password"] ?: ""
+        if (password.isBlank()) return null
         if (password.toByteArray(Charsets.UTF_8).size > MAX_PASSWORD_BYTES) return null
         val json = JSONObject()
             .put("type", "qwdtt")
@@ -78,10 +80,13 @@ object QwdttLink {
         params["name"]?.let { json.put("tag", it.trim().take(MAX_NAME_LENGTH)) }
         val hashes = params["hashes"].orEmpty()
         if (hashes.isNotEmpty()) {
-            json.put(
-                "hashes",
-                hashes.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-            )
+            val array = org.json.JSONArray()
+            hashes.split(',', ' ', '\n')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .forEach { array.put(it) }
+            if (array.length() > 0) json.put("hashes", array)
         }
         params["mode"]?.let { json.put("mode", it) }
         params["raw_port"]?.let { json.put("raw_port", it.toIntOrNull() ?: return null) }
@@ -103,16 +108,22 @@ object QwdttLink {
             val host = trimmed.substring(1, end)
             val rest = trimmed.substring(end + 1)
             val port = if (rest.startsWith(":")) rest.substring(1).toIntOrNull() ?: return null else return null
+            if (port !in 1..65535 || !isUsableHost(host)) return null
             return host to port
         }
         val at = trimmed.lastIndexOf(':')
         if (at <= 0) return null
         val host = trimmed.substring(0, at)
         val port = trimmed.substring(at + 1).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-        if (host.isEmpty() || host in listOf("0.0.0.0", "127.0.0.1", "::1") ||
-            host.equals("localhost", true) || host.any { it.isWhitespace() }
-        ) return null
+        if (!isUsableHost(host)) return null
         return host to port
+    }
+
+    private fun isUsableHost(host: String): Boolean {
+        if (host.isEmpty() || host.any(Char::isWhitespace)) return false
+        val normalized = host.removePrefix("[").removeSuffix("]").lowercase()
+        return normalized != "0.0.0.0" && normalized != "::" && normalized != "::1" &&
+            normalized != "localhost" && !normalized.startsWith("127.")
     }
 
     private fun urlDecode(value: String): String =

@@ -18,6 +18,7 @@ data class SoarConfig(
         if (domain.isEmpty() || domain.length > MAX_DOMAIN_LENGTH) return SoarErrorMessages.SERVER_REQUIRED
         if (!domain.contains('.')) return SoarErrorMessages.SERVER_REQUIRED
         if (domain.any { it.isWhitespace() || it == '/' }) return SoarErrorMessages.SERVER_REQUIRED
+        if (isLoopbackDomain(domain)) return SoarErrorMessages.SERVER_REQUIRED
         if (domain.lowercase().split('.').any { it.length > 63 || !it.matches(LABEL) }) {
             return SoarErrorMessages.SERVER_REQUIRED
         }
@@ -31,6 +32,12 @@ data class SoarConfig(
         const val MAX_DOMAIN_LENGTH = 45
         const val KEY_BYTES = 32
         private val LABEL = Regex("[a-z0-9]([a-z0-9-]*[a-z0-9])?")
+
+        fun isLoopbackDomain(domain: String): Boolean {
+            val normalized = domain.trim().removePrefix("[").removeSuffix("]").lowercase()
+            return normalized == "localhost" || normalized == "0.0.0.0" || normalized == "::" ||
+                normalized == "::1" || normalized.startsWith("127.")
+        }
 
         fun fromJson(obj: JSONObject): SoarConfig? {
             if (obj.optString("type") != "soar") return null

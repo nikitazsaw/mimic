@@ -45,11 +45,12 @@ object MrttLink {
         if (version != "2" && version != "3") return null
         val host = value("host").removeSurrounding("[", "]")
         val port = value("peer").toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-        if (host.isEmpty() || host in listOf("0.0.0.0", "127.0.0.1", "::1") ||
+        if (host.isEmpty() || host in listOf("0.0.0.0", "::", "::1") || host.startsWith("127.") ||
             host.equals("localhost", true) || host.any { it.isWhitespace() || it in "/@?#" }
         ) return null
         val secret = value("password")
-        if (secret.toByteArray(Charsets.UTF_8).size > MAX_PASSWORD_BYTES ||
+        if (secret.isBlank() ||
+            secret.toByteArray(Charsets.UTF_8).size > MAX_PASSWORD_BYTES ||
             secret.any { it == '|' || it.isISOControl() }
         ) return null
 

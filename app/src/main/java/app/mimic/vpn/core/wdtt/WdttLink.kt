@@ -32,14 +32,15 @@ object WdttLink {
         val dtls = params["dtls"]?.toIntOrNull() ?: return null
         val wg = params["wg"]?.toIntOrNull() ?: return null
         val local = params["local"]?.toIntOrNull() ?: return null
-        if (host.isEmpty() || dtls !in 1..65535) return null
+        val password = params["password"].orEmpty()
+        if (!isUsableHost(host) || dtls !in 1..65535 || password.isBlank()) return null
         val obj = JSONObject()
             .put("type", "wdttplus")
             .put("server", host)
             .put("server_port", dtls)
             .put("wg_port", if (wg == 0) dtls + 1 else wg)
             .put("local_port", if (local == 0) 9000 else local)
-            .put("password", params["password"].orEmpty())
+            .put("password", password)
             .put("hashes", params["hashes"].orEmpty())
             .put("tag", params["name"].orEmpty().ifEmpty { params["#"].orEmpty() })
         params["workers"]?.toIntOrNull()?.let { obj.put("workers", it) }
@@ -65,14 +66,15 @@ object WdttLink {
                 keys.map { json.optString(it).trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
             val host = text("ip", "add")
             val dtls = if (json.has("dtls")) json.optInt("dtls") else 56000
-            if (host.isEmpty() || dtls !in 1..65535) return null
+            val password = text("pass", "id")
+            if (!isUsableHost(host) || dtls !in 1..65535 || password.isBlank()) return null
             val obj = JSONObject()
                 .put("type", "wdttplus")
                 .put("server", host)
                 .put("server_port", dtls)
                 .put("wg_port", dtls + 1)
                 .put("local_port", 9000)
-                .put("password", text("pass", "id"))
+                .put("password", password)
                 .put("hashes", text("hash"))
                 .put("tag", text("name", "ps", "vpn"))
             if (text("did").isNotEmpty()) obj.put("device_id", text("did"))
@@ -83,16 +85,24 @@ object WdttLink {
         val dtls = parts[1].toIntOrNull() ?: return null
         val wg = parts[2].toIntOrNull() ?: return null
         val local = parts[3].toIntOrNull() ?: return null
-        if (parts[0].isEmpty() || dtls !in 1..65535) return null
+        val password = decode(parts[4])
+        if (!isUsableHost(parts[0]) || dtls !in 1..65535 || password.isBlank()) return null
         return JSONObject()
             .put("type", "wdttplus")
             .put("server", parts[0])
             .put("server_port", dtls)
             .put("wg_port", if (wg == 0) dtls + 1 else wg)
             .put("local_port", if (local == 0) 9000 else local)
-            .put("password", decode(parts[4]))
+            .put("password", password)
             .put("hashes", if (parts.size == 6) decode(parts[5]) else "")
             .put("tag", if (value.contains('#')) decode(value.substringAfter('#')) else "")
+    }
+
+    private fun isUsableHost(host: String): Boolean {
+        if (host.isEmpty() || host.any(Char::isWhitespace)) return false
+        val normalized = host.removePrefix("[").removeSuffix("]").lowercase()
+        return normalized != "0.0.0.0" && normalized != "::" && normalized != "::1" &&
+            normalized != "localhost" && !normalized.startsWith("127.")
     }
 
     private fun parseQuery(raw: String): Map<String, String> {
