@@ -432,6 +432,7 @@
     <string name="add_vpn_workers_hint_qwdtt">От 9 до 162 с шагом 9</string>
     <string name="add_vpn_workers_hint_wdtt">От 9 до 108 с шагом 9</string>
     <string name="add_vpn_workers_hint_csqtt">От 5 до 100 с шагом 10</string>
+    <string name="add_vpn_workers_hint_mrtt">От 1 до 100</string>
     <string name="add_vpn_turn_tcp">TCP/TLS</string>
     <string name="add_vpn_turn_sni_label">Внешний SNI</string>
     <string name="add_vpn_turn_sni_hint">ya.ru</string>

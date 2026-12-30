@@ -1200,6 +1200,7 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             val type = when (form.protocol) {
                 Protocol.WDTT -> "wdttplus"
                 Protocol.CSQTT -> "csqtt"
+                Protocol.MRTT -> "mrtt"
                 else -> "qwdtt"
             }
             val config = JSONObject()

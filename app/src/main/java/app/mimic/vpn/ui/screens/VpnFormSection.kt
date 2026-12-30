@@ -191,20 +191,24 @@ private fun WorkersRow(
     val c = mimicColors()
     val min = when (protocol) {
         Protocol.CSQTT -> 5
+        Protocol.MRTT -> 1
         else -> 9
     }
     val max = when (protocol) {
         Protocol.QWDTT -> 162
         Protocol.CSQTT -> 100
+        Protocol.MRTT -> 100
         else -> 108
     }
     val step = when (protocol) {
         Protocol.CSQTT -> 10
+        Protocol.MRTT -> 1
         else -> 9
     }
     val hint = when (protocol) {
         Protocol.QWDTT -> stringResource(R.string.add_vpn_workers_hint_qwdtt)
         Protocol.CSQTT -> stringResource(R.string.add_vpn_workers_hint_csqtt)
+        Protocol.MRTT -> stringResource(R.string.add_vpn_workers_hint_mrtt)
         else -> stringResource(R.string.add_vpn_workers_hint_wdtt)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -220,6 +224,7 @@ private fun WorkersRow(
                 onVpnChange {
                     val next = when (protocol) {
                         Protocol.CSQTT -> app.mimic.vpn.ui.data.VpnFormMapper.normalizeCsqttWorkers(workers - step)
+                        Protocol.MRTT -> app.mimic.vpn.ui.data.VpnFormMapper.normalizeMrttWorkers(workers - step)
                         else -> app.mimic.vpn.ui.data.VpnFormMapper.normalizeQwdttWorkers(workers - step)
                     }
                     it.copy(workers = next)
@@ -246,6 +251,7 @@ private fun WorkersRow(
                     val next = when (protocol) {
                         Protocol.QWDTT -> app.mimic.vpn.ui.data.VpnFormMapper.normalizeQwdttWorkers(workers + step)
                         Protocol.CSQTT -> app.mimic.vpn.ui.data.VpnFormMapper.normalizeCsqttWorkers(workers + step)
+                        Protocol.MRTT -> app.mimic.vpn.ui.data.VpnFormMapper.normalizeMrttWorkers(workers + step)
                         else -> app.mimic.vpn.ui.data.VpnFormMapper.normalizeWdttWorkers(workers + step)
                     }
                     it.copy(workers = next)

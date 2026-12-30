@@ -42,6 +42,7 @@ object VpnFormMapper {
         Protocol.WDTT,
         Protocol.CSQTT,
         Protocol.SOAR,
+        Protocol.MRTT,
     )
 
     fun normalizeQwdttWorkers(value: Int): Int {
@@ -53,6 +54,8 @@ object VpnFormMapper {
         val rounded = (value + 4) / 9 * 9
         return rounded.coerceIn(9, 108)
     }
+
+    fun normalizeMrttWorkers(value: Int): Int = value.coerceIn(1, 100)
 
     fun normalizeCsqttWorkers(value: Int): Int {
         val rounded = (value.coerceIn(5, 100)) / 10 * 10
@@ -75,9 +78,10 @@ object VpnFormMapper {
             localPort = config.optInt("local_port", 0).takeIf { it > 0 }?.toString().orEmpty(),
             workers = config.optInt("workers", when (protocol) {
                 Protocol.CSQTT -> 10
+                Protocol.MRTT -> 9
                 else -> 9
             }),
-            turnTcp = config.optBoolean("turn_tcp"),
+            turnTcp = config.optBoolean("turn_tcp") || config.optString("turn_transport") == "tcp",
             turnSni = config.optString("turn_sni").ifBlank { "ya.ru" },
             rtMasque = config.optBoolean("rt_masque"),
             rtMasqueBootstrap = config.optBoolean("masque_server_bootstrap"),
@@ -122,9 +126,23 @@ object VpnFormMapper {
                 config.put("teams", vpn.turnSource == VpnTurnSource.TEAMS)
             }
 
+            Protocol.MRTT -> {
+                config.put("workers", normalizeMrttWorkers(vpn.workers))
+                config.put("turn_source", vpn.turnSource.wire)
+                config.put(
+                    "provider",
+                    when (vpn.turnSource) {
+                        VpnTurnSource.VK -> "vk"
+                        VpnTurnSource.MAX -> "max"
+                        else -> "teams"
+                    },
+                )
+                config.put("turn_transport", if (vpn.turnTcp) "tcp" else "udp")
+            }
+
             else -> Unit
         }
-        if (supportsForm(protocol) && protocol != Protocol.SOAR) {
+        if (supportsForm(protocol) && protocol != Protocol.SOAR && protocol != Protocol.MRTT) {
             config.put("turn_tcp", vpn.turnTcp)
         }
     }
