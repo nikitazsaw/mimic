@@ -2,6 +2,11 @@
 
 Все заметные изменения Mimic описываются здесь. Формат — по мотивам [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/); версии соответствуют релизам на странице [Releases](https://github.com/nikitazsaw/mimic/releases).
 
+## 0.1.7 — 2026-12-30
+
+- Строгий разбор ссылок всех протоколов: отклоняются loopback-хосты (127.0.0.1, localhost, ::1, 0.0.0.0) и пустые пароли.
+- Round-trip тесты ссылок wdtt://, qwdtt://, csqtt://, soar://, mrtt://, jorey://, rovs:// (545 строк).
+
 ## 0.1.6 — 2026-12-30
 
 - Главная: счётчики «Принято/Отдано» и скорости ведутся из статуса VPN (VpnStatusStore: мост hev для WDTT/CSQTT/Soar/qWDTT, RoVS, ToTS); для qWDTT raw, MRTT и Jorey — системный TrafficStats.
