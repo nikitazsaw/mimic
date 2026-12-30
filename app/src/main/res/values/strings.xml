@@ -421,11 +421,11 @@
     <string name="add_vpn_local_port_hint">9000</string>
     <string name="add_vpn_turn_source_label">Источник TURN</string>
     <string name="add_vpn_source_teams">VK Teams</string>
-    <string name="add_vpn_source_teams_account">С аккаунтом</string>
+    <string name="add_vpn_source_teams_account">Аккаунт</string>
     <string name="add_vpn_source_vk">VK</string>
     <string name="add_vpn_source_max">MAX</string>
     <string name="add_vpn_hint_teams">VK Teams без аккаунта: хеши звонков не нужны.</string>
-    <string name="add_vpn_hint_teams_account">TURN берётся из привязанного аккаунта VK Teams.</string>
+    <string name="add_vpn_hint_teams_account">VK Teams с аккаунтом: TURN берётся из привязанного аккаунта.</string>
     <string name="add_vpn_hint_vk">Хеши звонков VK: 1–6 ссылок vk.com/call/join/… или хешей.</string>
     <string name="add_vpn_hint_max">TURN из привязанной группы MAX.</string>
     <string name="add_vpn_workers_label">Воркеры</string>
