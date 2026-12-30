@@ -37,18 +37,26 @@ object CsqttLink {
     fun isLink(value: String): Boolean =
         value.trim().startsWith(SCHEME, ignoreCase = true)
 
-    /** Разбирает ссылку и возвращает поля профиля; null — не ссылка CSQTT или битый контейнер. */
+    /**
+     * Разбирает ссылку и возвращает поля профиля; null — не ссылка CSQTT или битый контейнер.
+     * Поддерживаются оба вида: открытая ссылка `csqtt://connect?v=2&host=…` и шифрованный
+     * base64url-контейнер (AES-GCM) с приглашением внутри.
+     */
     fun importLink(link: String): Fields? {
         val trimmed = link.trim()
         if (trimmed.length > 65_536 || !isLink(trimmed)) return null
         val payload = trimmed.substring(SCHEME.length).trim()
-        val decoded = decrypt(payload) ?: return null
-        if (!decoded.contains("host=") && !decoded.contains("connect?")) return null
-        val candidate = when {
-            decoded.startsWith("csqtt://connect?", ignoreCase = true) -> decoded
-            decoded.startsWith("connect?", ignoreCase = true) -> "csqtt://$decoded"
-            decoded.startsWith("csqtt://", ignoreCase = true) -> "csqtt://connect?" + decoded.substring(SCHEME.length)
-            else -> "csqtt://connect?$decoded"
+        val candidate = if (isOpenInvitation(payload)) {
+            trimmed
+        } else {
+            val decoded = decrypt(payload) ?: return null
+            if (!decoded.contains("host=") && !decoded.contains("connect?")) return null
+            when {
+                decoded.startsWith("csqtt://connect?", ignoreCase = true) -> decoded
+                decoded.startsWith("connect?", ignoreCase = true) -> "csqtt://$decoded"
+                decoded.startsWith("csqtt://", ignoreCase = true) -> "csqtt://connect?" + decoded.substring(SCHEME.length)
+                else -> "csqtt://connect?$decoded"
+            }
         }
         val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return null
         if (uri.rawUserInfo != null || uri.port != -1 || !uri.rawQuery.isNullOrBlank() == false) return null
@@ -110,6 +118,11 @@ object CsqttLink {
         val plain = "csqtt://connect?$query"
         return SCHEME + encrypt(plain)
     }
+
+    /** Открытая (незашифрованная) ссылка-приглашение: `csqtt://connect?v=2&…`. */
+    private fun isOpenInvitation(payload: String): Boolean =
+        payload.startsWith("connect?", ignoreCase = true) &&
+            payload.contains("v=2") && payload.contains("host=")
 
     private fun linkVersion(named: String?, isMcrf: Boolean, has26Keys: Boolean): String = when {
         !named.isNullOrEmpty() -> named
