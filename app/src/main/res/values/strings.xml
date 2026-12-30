@@ -438,4 +438,14 @@
     <string name="add_vpn_masque_label">Резерв MASQUE Cloudflare</string>
     <string name="add_vpn_masque_title">Включить MASQUE</string>
     <string name="add_vpn_masque_bootstrap">Bootstrap MASQUE-сервера</string>
+    <string name="add_vpn_password_label">Пароль</string>
+    <string name="add_vpn_password_hint">Пароль подключения</string>
+    <string name="add_vpn_soar_pubkey_label">Публичный ключ сервера</string>
+    <string name="add_vpn_soar_pubkey_hint">base64, 32 байта</string>
+    <string name="add_vpn_soar_pubkey_help">Ключ выдаёт сервер Soar вместе с доменом.</string>
+    <string name="add_vpn_soar_resolvers_label">Резолверы (необязательно)</string>
+    <string name="add_vpn_soar_resolvers_hint">8.8.8.8:53, 1.1.1.1:53</string>
+    <string name="add_vpn_password_error">Укажите пароль подключения</string>
+    <string name="add_vpn_soar_domain_error">Укажите домен Soar</string>
+    <string name="add_vpn_soar_pubkey_error">Укажите публичный ключ сервера Soar</string>
 </resources>

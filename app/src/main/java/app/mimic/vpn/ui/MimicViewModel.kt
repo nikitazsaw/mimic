@@ -666,6 +666,29 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (form.protocol == Protocol.ROVS) {
             errors.putAll(RovsFormMapper.validate(form.host, form.port, form.secret, form.rovs))
+        } else if (form.protocol == Protocol.SOAR) {
+            val domain = form.host.trim()
+            if (domain.isEmpty()) {
+                errors[AddField.HOST] = app.getString(R.string.add_vpn_soar_domain_error)
+            }
+            val pubkey = form.vpn.pubkey.trim()
+            if (pubkey.isEmpty()) {
+                errors[AddField.SECRET] = app.getString(R.string.add_vpn_soar_pubkey_error)
+            }
+        } else if (VpnFormMapper.supportsForm(form.protocol)) {
+            val host = form.host.trim()
+            if (host.isEmpty()) {
+                errors[AddField.HOST] = app.getString(R.string.add_err_host_empty)
+            } else if (host.any { it.isWhitespace() }) {
+                errors[AddField.HOST] = app.getString(R.string.add_err_host_spaces)
+            }
+            val portNumber = form.port.trim().toIntOrNull()
+            if (portNumber == null || portNumber !in 1..65535) {
+                errors[AddField.PORT] = app.getString(R.string.add_err_port_range)
+            }
+            if (form.secret.isEmpty()) {
+                errors[AddField.SECRET] = app.getString(R.string.add_vpn_password_error)
+            }
         } else {
             val host = form.host.trim()
             if (host.isEmpty()) {
@@ -1162,11 +1185,21 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val oldDetails = existing?.let(::details)
         val secret = form.secret.ifBlank { oldDetails?.secret.orEmpty() }
         val note = if (secret.isNotBlank()) app.getString(R.string.profile_note_has_password) else ""
+        if (form.protocol == Protocol.SOAR) {
+            val resolvers = form.vpn.resolvers.split(',', ' ', '\n')
+                .map { it.trim() }.filter { it.isNotEmpty() }
+            val config = JSONObject()
+                .put("type", "soar")
+                .put("tag", form.name.trim())
+                .put("domain", host)
+                .put("pubkey", form.vpn.pubkey.trim())
+                .put("resolvers", org.json.JSONArray().apply { resolvers.forEach { put(it) } })
+            return config.toString()
+        }
         if (VpnFormMapper.supportsForm(form.protocol)) {
             val type = when (form.protocol) {
                 Protocol.WDTT -> "wdttplus"
                 Protocol.CSQTT -> "csqtt"
-                Protocol.SOAR -> "soar"
                 else -> "qwdtt"
             }
             val config = JSONObject()

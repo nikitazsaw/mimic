@@ -551,8 +551,9 @@ private fun ManualTab(
         } else if (VpnFormMapper.supportsForm(form.protocol)) {
             VpnFormSection(
                 protocol = form.protocol,
-                vpn = form.vpn,
-                enabled = !form.busy,
+                form = form,
+                onSecretChange = onSecretChange,
+                onToggleSecret = onToggleSecret,
                 onVpnChange = onVpnChange,
                 onSubmit = onSubmitManual,
             )

@@ -45,18 +45,28 @@ import app.mimic.vpn.ui.theme.mimicColors
 @Composable
 internal fun VpnFormSection(
     protocol: Protocol,
-    vpn: VpnFormState,
-    enabled: Boolean,
+    form: app.mimic.vpn.ui.AddFormState,
+    onSecretChange: (String) -> Unit,
+    onToggleSecret: () -> Unit,
     onVpnChange: ((VpnFormState) -> VpnFormState) -> Unit,
     onSubmit: () -> Unit,
 ) {
     val c = mimicColors()
+    val vpn = form.vpn
+    val enabled = !form.busy
     val isWdtt = protocol == Protocol.WDTT
     val isQwdtt = protocol == Protocol.QWDTT
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (protocol == Protocol.SOAR) {
+            SoarFields(form = form, onVpnChange = onVpnChange, onSubmit = onSubmit)
+            return@Column
+        }
+
+        PasswordField(form = form, onSecretChange = onSecretChange, onToggleSecret = onToggleSecret, onSubmit = onSubmit)
+
         if (isQwdtt || isWdtt) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (isQwdtt) {
@@ -299,5 +309,106 @@ private fun NumberField(
             ),
             keyboardActions = KeyboardActions(onDone = { onSubmit() }),
         )
+    }
+}
+
+@Composable
+private fun PasswordField(
+    form: app.mimic.vpn.ui.AddFormState,
+    onSecretChange: (String) -> Unit,
+    onToggleSecret: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val errors = form.fieldErrors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel(stringResource(R.string.add_vpn_password_label), required = true)
+        MimicTextField(
+            value = form.secret,
+            onValueChange = onSecretChange,
+            placeholder = stringResource(R.string.add_vpn_password_hint),
+            isError = errors.containsKey(app.mimic.vpn.ui.AddField.SECRET),
+            enabled = !form.busy,
+            singleLine = true,
+            endPadding = 50.dp,
+            visualTransformation = if (form.showSecret) {
+                androidx.compose.ui.text.input.VisualTransformation.None
+            } else {
+                androidx.compose.ui.text.input.PasswordVisualTransformation()
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+            trailingIcon = {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 6.dp),
+                ) {
+                    MimicIconButton(
+                        icon = if (form.showSecret) MimicIcons.EyeOff else MimicIcons.Eye,
+                        contentDescription = stringResource(
+                            if (form.showSecret) R.string.add_field_hide_secret else R.string.add_field_show_secret,
+                        ),
+                        onClick = onToggleSecret,
+                        size = 36.dp,
+                        radius = 11.dp,
+                        tonal = true,
+                        iconSize = 18.dp,
+                        enabled = !form.busy,
+                    )
+                }
+            },
+        )
+        errors[app.mimic.vpn.ui.AddField.SECRET]?.let { FieldError(it) }
+    }
+}
+
+@Composable
+private fun SoarFields(
+    form: app.mimic.vpn.ui.AddFormState,
+    onVpnChange: ((VpnFormState) -> VpnFormState) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val errors = form.fieldErrors
+    val enabled = !form.busy
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FieldLabel(stringResource(R.string.add_vpn_soar_pubkey_label), required = true)
+            MimicTextField(
+                value = form.vpn.pubkey,
+                onValueChange = { value -> onVpnChange { it.copy(pubkey = value.trim()) } },
+                placeholder = stringResource(R.string.add_vpn_soar_pubkey_hint),
+                isError = errors.containsKey(app.mimic.vpn.ui.AddField.SECRET),
+                enabled = enabled,
+                singleLine = false,
+                textStyle = MimicText.textarea,
+                minHeight = 76.dp,
+                verticalPadding = 13.dp,
+                startPadding = 14.dp,
+                endPadding = 14.dp,
+            )
+            errors[app.mimic.vpn.ui.AddField.SECRET]?.let { FieldError(it) }
+            Text(
+                text = stringResource(R.string.add_vpn_soar_pubkey_help),
+                style = MimicText.hint,
+                color = mimicColors().faint,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FieldLabel(stringResource(R.string.add_vpn_soar_resolvers_label))
+            MimicTextField(
+                value = form.vpn.resolvers,
+                onValueChange = { value -> onVpnChange { it.copy(resolvers = value) } },
+                placeholder = stringResource(R.string.add_vpn_soar_resolvers_hint),
+                enabled = enabled,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+            )
+        }
     }
 }

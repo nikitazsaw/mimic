@@ -23,6 +23,10 @@ data class VpnFormState(
     val rtMasque: Boolean = false,
     val rtMasqueBootstrap: Boolean = false,
     val advancedOpen: Boolean = false,
+    /** Публичный ключ Soar (base64, 32 байта). */
+    val pubkey: String = "",
+    /** Резолверы Soar через запятую (необязательно). */
+    val resolvers: String = "",
 )
 
 /**
@@ -77,6 +81,12 @@ object VpnFormMapper {
             turnSni = config.optString("turn_sni").ifBlank { "ya.ru" },
             rtMasque = config.optBoolean("rt_masque"),
             rtMasqueBootstrap = config.optBoolean("masque_server_bootstrap"),
+            pubkey = config.optString("pubkey"),
+            resolvers = buildList {
+                config.optJSONArray("resolvers")?.let { array ->
+                    for (i in 0 until array.length()) add(array.optString(i))
+                }
+            }.joinToString(","),
         )
     }
 
