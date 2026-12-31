@@ -2,6 +2,12 @@
 
 Все заметные изменения Mimic описываются здесь. Формат — по мотивам [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/); версии соответствуют релизам на странице [Releases](https://github.com/nikitazsaw/mimic/releases).
 
+## 0.1.8 — 2026-12-31
+
+- qWDTT и MRTT: ядра запускаются как SOCKS-мост (`-config`), TUN идёт через мост hev — как в Rawline; самодельный режим rawtun с передачей TUN fd убран.
+- Источник TURN по умолчанию для импортированных профилей — VK Teams без аккаунта (`vk_auth=teams`), капча VK и хеши не нужны.
+- Конфиги ядер как в Rawline: `peer` с IPv6 в скобках, `direct_port`, `diag_ports`, `network_dns` — DNS текущей сети телефона, `mode rawtun→raw`.
+
 ## 0.1.7 — 2026-12-30
 
 - Строгий разбор ссылок всех протоколов: отклоняются loopback-хосты (127.0.0.1, localhost, ::1, 0.0.0.0) и пустые пароли.
