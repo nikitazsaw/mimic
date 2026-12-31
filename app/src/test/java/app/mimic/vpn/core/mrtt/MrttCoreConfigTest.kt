@@ -27,9 +27,25 @@ class MrttCoreConfigTest {
         provider = provider,
     )
 
+    private fun build(
+        config: MrttConfig,
+        deviceId: String,
+        turnAccount: JSONObject?,
+        resolvers: List<String> = listOf("10.0.0.1:53"),
+    ): JSONObject = MrttCoreConfig.build(
+        config = config,
+        deviceId = deviceId,
+        turnAccount = turnAccount,
+        socksPort = 1080,
+        udpPort = 1081,
+        socksUser = "mimic-user",
+        socksPassword = "mimic-pass",
+        resolvers = resolvers,
+    )
+
     @Test
     fun teamsProviderEnablesTeamsFlagAndKeepsWorkers() {
-        val built = MrttCoreConfig.build(
+        val built = build(
             config = baseConfig(provider = "teams").copy(workers = 12),
             deviceId = "device-1",
             turnAccount = null,
@@ -41,18 +57,23 @@ class MrttCoreConfigTest {
         assertEquals("hunter2-pass", built.getString("password"))
         assertFalse(built.has("binding"))
         assertFalse(built.has("turn_account"))
+        assertEquals("127.0.0.1:1080", built.getString("socks"))
+        assertEquals("127.0.0.1:1081", built.getString("listen"))
+        assertEquals("mimic-user", built.getString("socks_user"))
+        assertEquals("mimic-pass", built.getString("socks_pass"))
+        assertEquals("10.0.0.1:53", built.getJSONArray("network_dns").getString(0))
     }
 
     @Test
     fun vkWithoutBindingOrServerAccessRequiresAccount() {
         val error = runCatching {
-            MrttCoreConfig.build(baseConfig(), deviceId = "device-1", turnAccount = null)
+            build(baseConfig(), deviceId = "device-1", turnAccount = null)
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals(MrttErrorMessages.ACCOUNT_REQUIRED, error?.message)
 
         val disabled = runCatching {
-            MrttCoreConfig.build(baseConfig().copy(useServer = false), deviceId = "device-1", turnAccount = null)
+            build(baseConfig().copy(useServer = false), deviceId = "device-1", turnAccount = null)
         }.exceptionOrNull()
         assertTrue(disabled is IllegalStateException)
         assertEquals(MrttErrorMessages.ACCOUNT_REQUIRED, disabled?.message)
@@ -60,9 +81,9 @@ class MrttCoreConfigTest {
 
     @Test
     fun workersAreClampedToCoreLimit() {
-        val high = MrttCoreConfig.build(baseConfig(provider = "teams").copy(workers = 500), "d", null)
+        val high = build(baseConfig(provider = "teams").copy(workers = 500), "d", null)
         assertEquals(MrttConfig.MAX_WORKERS, high.getInt("workers"))
-        val low = MrttCoreConfig.build(baseConfig(provider = "teams").copy(workers = 0), "d", null)
+        val low = build(baseConfig(provider = "teams").copy(workers = 0), "d", null)
         assertEquals(1, low.getInt("workers"))
     }
 
@@ -80,7 +101,7 @@ class MrttCoreConfigTest {
             .toString()
         val config = baseConfig().copy(binding = binding, workers = 20)
         assertNull(config.validationError())
-        val built = MrttCoreConfig.build(config, deviceId = "d", turnAccount = null)
+        val built = build(config, deviceId = "d", turnAccount = null)
         assertEquals(4, built.getInt("workers"))
         assertEquals("mrtt.example.com:46000", built.getString("peer"))
         val builtBinding = built.getJSONObject("binding")
@@ -92,7 +113,7 @@ class MrttCoreConfigTest {
 
     @Test
     fun serverAccessBuildsBindingAndClampsWorkersToMax() {
-        val built = MrttCoreConfig.build(
+        val built = build(
             baseConfig().copy(serverAccess = serverAccess(), workers = 250),
             deviceId = "d",
             turnAccount = null,
@@ -111,7 +132,7 @@ class MrttCoreConfigTest {
     @Test
     fun turnAccountIsUsedWhenServerAccessIsDisabled() {
         val account = JSONObject().put("user_id", "42")
-        val built = MrttCoreConfig.build(
+        val built = build(
             baseConfig().copy(useServer = false, workers = 250),
             deviceId = "d",
             turnAccount = account,
@@ -125,7 +146,7 @@ class MrttCoreConfigTest {
     @Test
     fun invalidProfileThrowsValidationError() {
         val error = runCatching {
-            MrttCoreConfig.build(baseConfig().copy(server = ""), "d", null)
+            build(baseConfig().copy(server = ""), "d", null)
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals(MrttErrorMessages.SERVER_REQUIRED, error?.message)

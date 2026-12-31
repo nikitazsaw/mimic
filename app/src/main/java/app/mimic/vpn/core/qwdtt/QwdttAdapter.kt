@@ -30,17 +30,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Транспорт qWDTT. Режим определяется полем `mode` приватного конфига:
- *
- * - `raw` — ядро запускается как `-config <файл> -mode rawtun -tun-fd-sock <имя>`
- *   и получает TUN fd push-handoff'ом ([TunHandoff]); TUN создаётся приложением
- *   ([TunProvider]).
- * - `wg`/`legacy` — ядро работает мостом (локальный SOCKS5 из полей
- *   `socks`/`socks_user`/`socks_pass`), TUN обслуживает
- *   [SocksTunBridge] (hev-socks5-tunnel).
- *
- * Контракты подтверждены на ядрах эмулятора: rawtun принимает только конфиг
- * с режимом raw, иначе ядро молча возвращается к SOCKS-мосту.
+ * Транспорт qWDTT: ядро `libqwdtt.so -config <файл>` всегда поднимает локальный
+ * SOCKS5 (`socks`/`socks_user`/`socks_pass`), поле `mode` выбирает только
+ * транспорт до сервера (raw или wg). TUN обслуживает [SocksTunBridge]
+ * (hev-socks5-tunnel) — как в референсе (Rawline: sing-box tun → SOCKS ядра).
  */
 class QwdttAdapter(
     private val context: Context,
@@ -59,7 +52,6 @@ class QwdttAdapter(
     private val failure = AtomicReference<String?>(null)
     private val lastErrorLine = AtomicReference<String?>(null)
     private val redactor = LogRedactor(listOf(coreConfig.optString("password")))
-    private val isRawTunnel: Boolean = coreConfig.optString("mode") == QwdttConfig.MODE_RAW
 
     private var process: Process? = null
     @Volatile
@@ -80,7 +72,9 @@ class QwdttAdapter(
             throw IOException("Ядро qWDTT уже запущено")
         }
         try {
-            if (isRawTunnel) startRawTunnel() else startSocksBridge()
+            // Как в референсе: ядро всегда отдаёт локальный SOCKS5 (поле mode выбирает
+            // только транспорт до сервера — raw или wg), TUN обслуживает SocksTunBridge.
+            startSocksBridge()
             state.set(TransportStatus.RUNNING)
         } catch (e: Throwable) {
             stopping.set(true)
@@ -102,53 +96,6 @@ class QwdttAdapter(
         bridge = null
         terminateProcess()
         state.set(TransportStatus.STOPPED)
-    }
-
-    /** Режим raw: ядро получает TUN fd напрямую через абстрактный unix-сокет. */
-    private fun startRawTunnel() {
-        val binary = resolveBinary()
-        val configDir = newSessionDir()
-        val configFile = writeConfig(configDir)
-
-        val socketName = TunHandoff.generateSocketName(TunHandoff.PREFIX_QWDTT)
-        val spec = QwdttLaunchSpec.build(
-            binaryPath = binary.absolutePath,
-            configPath = configFile.absolutePath,
-            tunFdSocketName = socketName,
-        )
-        val builder = ProcessBuilder(spec.argv)
-            .directory(configDir)
-            .redirectErrorStream(true)
-        builder.environment().putAll(spec.env)
-        val started = builder.start()
-        process = started
-        stdin = started.outputStream
-        logs.log(TAG, "Ядро qWDTT запущено в режиме rawtun (${coreConfig.optString("server")}:${coreConfig.optInt("server_port")})")
-        startReader(started)
-
-        val fd = tunProvider.establish(tunConfig)
-        tunFd = fd
-        Thread({
-            try {
-                TunHandoff.pushFd(socketName = socketName, tunFd = fd, isCancelled = { stopping.get() })
-                if (!stopping.get() && failure.get() == null) {
-                    logs.log(TAG, "TUN-интерфейс передан ядру qWDTT")
-                    readyLatch.countDown()
-                }
-            } catch (e: IOException) {
-                if (!stopping.get() && failure.get() == null) {
-                    failStart(e.message?.takeIf { it.isNotBlank() } ?: QwdttErrorMessages.TUN_NOT_ACCEPTED)
-                }
-            }
-        }, "mimic-qwdtt-handoff").apply {
-            isDaemon = true
-            start()
-        }
-
-        val ready = readyLatch.await(START_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        if (!ready) {
-            throw IOException(failure.get() ?: QwdttErrorMessages.CORE_TIMEOUT)
-        }
     }
 
     /** Режим wg/legacy: ядро поднимает SOCKS5, TUN обслуживает SocksTunBridge. */

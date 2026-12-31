@@ -49,7 +49,10 @@ class MrttConfigTest {
         val config = validConfig().copy(serverAccess = "", useServer = false)
         assertNull(config.validationError())
         val error = runCatching {
-            MrttCoreConfig.build(config, deviceId = "device-1", turnAccount = null)
+            MrttCoreConfig.build(
+                config, "device-1", null,
+                socksPort = 1080, udpPort = 1081, socksUser = "u", socksPassword = "p",
+            )
         }.exceptionOrNull()
         assertEquals(MrttErrorMessages.ACCOUNT_REQUIRED, error?.message)
     }
@@ -90,7 +93,10 @@ class MrttConfigTest {
 
     @Test
     fun `coreConfig builds binding from server access`() {
-        val built = MrttCoreConfig.build(validConfig(), deviceId = "device-1", turnAccount = null)
+        val built = MrttCoreConfig.build(
+            validConfig(), "device-1", null,
+            socksPort = 1080, udpPort = 1081, socksUser = "u", socksPassword = "p",
+        )
         assertEquals("mrtt.example.com:46000", built.optString("peer"))
         assertEquals("vk", built.optJSONObject("binding")!!.optString("provider"))
         assertEquals(validConfig().workers, built.optInt("workers"))

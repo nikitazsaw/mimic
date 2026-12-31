@@ -23,6 +23,10 @@ data class QwdttConfig(
     val obfuscation: String = DEFAULT_OBFS,
     val captchaMode: String = "auto",
     val deviceId: String = "",
+    val directPort: Int = DEFAULT_DIRECT_PORT,
+    val hashSource: String = HASH_SOURCE_MANUAL,
+    /** TURN из VK Teams без аккаунта: ядро получает `vk_auth=teams`, хеши не нужны. */
+    val teams: Boolean = false,
 ) {
     val isLegacy: Boolean get() = mode == MODE_LEGACY
 
@@ -33,9 +37,12 @@ data class QwdttConfig(
             password.any { it == '|' || it == '\n' || it == '\r' }
         ) return QwdttErrorMessages.PASSWORD_INVALID
         if (mode !in listOf(MODE_WG, MODE_RAW, MODE_LEGACY)) return QwdttErrorMessages.PROFILE_CORRUPT
-        if (rawPort !in 1..65535 || wgPort !in 1..65535 || localPort !in 1..65535) {
+        if (rawPort !in 1..65535 || wgPort !in 1..65535 || localPort !in 1..65535 ||
+            directPort !in 1..65535
+        ) {
             return QwdttErrorMessages.PROFILE_CORRUPT
         }
+        if (hashSource !in listOf(HASH_SOURCE_MANUAL, HASH_SOURCE_AUTO)) return QwdttErrorMessages.PROFILE_CORRUPT
         if (hashes.size > MAX_HASHES) return QwdttErrorMessages.PROFILE_CORRUPT
         if (hashes.any { it.toByteArray(Charsets.UTF_8).size < MIN_HASH_BYTES }) {
             return QwdttErrorMessages.HASH_TOO_SHORT
@@ -57,6 +64,9 @@ data class QwdttConfig(
         const val DEFAULT_RAW_PORT = 56003
         const val DEFAULT_WG_PORT = 56001
         const val DEFAULT_LOCAL_PORT = 9000
+        const val DEFAULT_DIRECT_PORT = 56002
+        const val HASH_SOURCE_MANUAL = "manual"
+        const val HASH_SOURCE_AUTO = "auto"
         const val DEFAULT_WORKERS = 9
         const val DEFAULT_TURN_TCP = true
         const val DEFAULT_OBFS = "audio"
@@ -66,6 +76,13 @@ data class QwdttConfig(
         const val MAX_PASSWORD_BYTES = 256
         val OBFUSCATIONS = listOf("audio", "video", "unified")
         val CAPTCHA_MODES = listOf("auto", "wv", "rjs")
+
+        /** Как parseFromJson референса: rawtun → raw, vpn/socks/пусто → wg. */
+        fun normalizeMode(value: String): String = when (value.trim().lowercase()) {
+            "raw", "rawtun" -> MODE_RAW
+            "", "wg", "vpn", "socks" -> MODE_WG
+            else -> value.trim().lowercase()
+        }
 
         fun fromJson(obj: JSONObject): QwdttConfig? {
             if (obj.optString("type") !in listOf("qwdtt", "wdtt")) return null
@@ -84,7 +101,7 @@ data class QwdttConfig(
                 serverPort = obj.optInt("server_port", DEFAULT_SERVER_PORT),
                 password = obj.optString("password").ifEmpty { obj.optString("pass") },
                 hashes = hashes,
-                mode = obj.optString("mode", MODE_WG),
+                mode = normalizeMode(obj.optString("mode")),
                 rawPort = obj.optInt("raw_port", DEFAULT_RAW_PORT),
                 wgPort = obj.optInt("wg_port", DEFAULT_WG_PORT),
                 localPort = obj.optInt("local_port", DEFAULT_LOCAL_PORT),
@@ -93,6 +110,11 @@ data class QwdttConfig(
                 obfuscation = obj.optString("obfs", DEFAULT_OBFS),
                 captchaMode = obj.optString("captcha_mode", "auto"),
                 deviceId = obj.optString("device_id"),
+                directPort = listOf("direct_port", "directPort", "direct").firstOrNull(obj::has)
+                    ?.let { obj.optInt(it, DEFAULT_DIRECT_PORT) } ?: DEFAULT_DIRECT_PORT,
+                hashSource = if (obj.optString("hash_source") == HASH_SOURCE_AUTO) HASH_SOURCE_AUTO else HASH_SOURCE_MANUAL,
+                teams = obj.optBoolean("teams") || obj.optString("turn_source") == "teams" ||
+                    obj.optString("vk_auth") == "teams",
             )
         }
     }

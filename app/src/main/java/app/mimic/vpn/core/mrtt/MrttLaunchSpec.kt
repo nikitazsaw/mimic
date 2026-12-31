@@ -8,24 +8,19 @@ data class MrttLaunchSpec(
     val redactedArgs: List<String> = argv,
 ) {
     companion object {
-        const val MODE_RAWTUN = "rawtun"
+        const val CONFIG_FLAG = "-config"
 
         /**
-         * Режим rawtun: ядро само читает TUN (gVisor netstack) и слушает
-         * `tun-fd-sock`, приложение подключается и передаёт fd (SCM_RIGHTS).
+         * Как в референсе (CarrierKind.MRTT): `libmrtt.so -config <файл>`, ядро
+         * поднимает локальный SOCKS5 (`listen`/`socks`/`socks_user`/`socks_pass`
+         * в конфиге), TUN обслуживает SocksTunBridge.
          */
         fun build(
             binaryPath: String,
             configPath: String,
-            tunFdSocketName: String,
             sessionDirectory: String,
         ): MrttLaunchSpec = MrttLaunchSpec(
-            argv = listOf(
-                binaryPath,
-                "-config=$configPath",
-                "-mode=$MODE_RAWTUN",
-                "-tun-fd-sock=$tunFdSocketName",
-            ),
+            argv = listOf(binaryPath, CONFIG_FLAG, configPath),
             env = mapOf(
                 "MRTT_DIAGNOSTICS" to "1",
                 "TMPDIR" to sessionDirectory,

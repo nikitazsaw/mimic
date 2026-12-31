@@ -248,6 +248,11 @@ object TransportFactory {
                 config = configModel,
                 deviceId = MrttIdentity.deviceId(context),
                 turnAccount = null,
+                socksPort = BridgePorts.socks(),
+                udpPort = BridgePorts.udp(),
+                socksUser = BridgePorts.user(),
+                socksPassword = BridgePorts.password(),
+                resolvers = SystemResolvers.resolve(context),
             )
         } catch (e: IllegalStateException) {
             throw IOException(e.message ?: MrttErrorMessages.ACCOUNT_REQUIRED, e)
@@ -257,7 +262,7 @@ object TransportFactory {
             coreConfig = coreConfig,
             logs = logs,
             tunProvider = tunProvider,
-            tunConfig = TunConfig.mrtt(),
+            tunConfig = TunConfig.default(),
         )
     }
 
@@ -295,6 +300,7 @@ object TransportFactory {
                 udpPort = BridgePorts.udp(),
                 socksUser = BridgePorts.user(),
                 socksPassword = BridgePorts.password(),
+                resolvers = SystemResolvers.resolve(context),
             )
         } catch (e: IllegalStateException) {
             throw IOException(e.message ?: QwdttErrorMessages.PROFILE_CORRUPT, e)
@@ -304,7 +310,7 @@ object TransportFactory {
             coreConfig = coreConfig,
             logs = logs,
             tunProvider = tunProvider,
-            tunConfig = TunConfig.mrtt(),
+            tunConfig = TunConfig.default(),
         )
     }
 

@@ -7,10 +7,10 @@ import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.transport.SocksTunBridge
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportStatus
 import app.mimic.vpn.core.transport.TunConfig
-import app.mimic.vpn.core.transport.TunHandoff
 import app.mimic.vpn.core.transport.TunProvider
 import app.mimic.vpn.core.vpn.MimicVpnService
 import app.mimic.vpn.core.vpn.VpnStatusStore
@@ -20,15 +20,17 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Транспорт MRTT: запускает `libmrtt.so` в режиме `-mode rawtun`, ядро слушает
- * `-tun-fd-sock`, приложение передаёт TUN fd push-handoff'ом ([TunHandoff]).
+ * Транспорт MRTT: `libmrtt.so -config config.json` поднимает локальный SOCKS5
+ * (`socks`/`socks_user`/`socks_pass` в конфиге), TUN обслуживает
+ * [SocksTunBridge] (hev-socks5-tunnel) — как в референсе (sing-box tun → SOCKS ядра).
  */
 class MrttAdapter(
     private val context: Context,
@@ -43,7 +45,6 @@ class MrttAdapter(
     private val state = AtomicReference(TransportStatus.STOPPED)
     private val stopping = AtomicBoolean(false)
     private val runtimeFatalSent = AtomicBoolean(false)
-    private val readyLatch = CountDownLatch(1)
     private val failure = AtomicReference<String?>(null)
     private val lastErrorLine = AtomicReference<String?>(null)
     private val redactor = LogRedactor(listOf(coreConfig.optString("password")))
@@ -57,6 +58,8 @@ class MrttAdapter(
     private var sessionDir: File? = null
     @Volatile
     private var tunFd: ParcelFileDescriptor? = null
+    @Volatile
+    private var bridge: SocksTunBridge? = null
 
     override fun status(): TransportStatus = state.get()
 
@@ -77,11 +80,12 @@ class MrttAdapter(
             configFile.setReadable(true, true)
             configFile.setWritable(true, true)
 
-            val socketName = TunHandoff.generateSocketName(TunHandoff.PREFIX_MRTT)
+            val socksPort = coreConfig.optString("socks").substringAfterLast(':').toIntOrNull() ?: 0
+            if (socksPort !in 1..65535) throw IOException(MrttErrorMessages.CORE_START_FAILED)
+
             val spec = MrttLaunchSpec.build(
                 binaryPath = binary.absolutePath,
                 configPath = configFile.absolutePath,
-                tunFdSocketName = socketName,
                 sessionDirectory = configDir.absolutePath,
             )
             val builder = ProcessBuilder(spec.argv)
@@ -100,32 +104,32 @@ class MrttAdapter(
                 start()
             }
 
+            waitSocksReady(socksPort)
+            logs.log(TAG, "Ядро MRTT открыло SOCKS-порт 127.0.0.1:$socksPort")
+
             val fd = tunProvider.establish(tunConfig)
             tunFd = fd
-            Thread({
-                try {
-                    TunHandoff.pushFd(socketName = socketName, tunFd = fd, isCancelled = { stopping.get() })
-                    if (!stopping.get() && failure.get() == null) {
-                        logs.log(TAG, "TUN-интерфейс передан ядру MRTT")
-                        readyLatch.countDown()
-                    }
-                } catch (e: IOException) {
-                    if (!stopping.get() && failure.get() == null) {
-                        failStart(e.message?.takeIf { it.isNotBlank() } ?: MrttErrorMessages.TUN_NOT_ACCEPTED)
-                    }
-                }
-            }, "mimic-mrtt-handoff").apply {
-                isDaemon = true
-                start()
-            }
-
-            val ready = readyLatch.await(START_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            if (!ready) {
-                throw IOException(failure.get() ?: MrttErrorMessages.CORE_TIMEOUT)
-            }
+            val newBridge = SocksTunBridge(
+                context = context,
+                tunFd = fd,
+                mtu = tunConfig.mtu,
+                ipv4 = tunConfig.address,
+                socksPort = socksPort,
+                socksUser = coreConfig.optString("socks_user"),
+                socksPassword = coreConfig.optString("socks_pass"),
+                logs = logs,
+                tag = TAG,
+                protocol = Protocol.MRTT,
+            )
+            newBridge.start()
+            bridge = newBridge
             state.set(TransportStatus.RUNNING)
         } catch (e: Throwable) {
             stopping.set(true)
+            runCatching { bridge?.close() }
+            bridge = null
+            runCatching { tunFd?.close() }
+            tunFd = null
             terminateProcess()
             state.set(TransportStatus.FAILED)
             if (e is IOException) throw e
@@ -136,6 +140,10 @@ class MrttAdapter(
     override fun stop() {
         if (state.get() == TransportStatus.STOPPED) return
         stopping.set(true)
+        bridge?.let { b -> runCatching { b.close() } }
+        bridge = null
+        runCatching { tunFd?.close() }
+        tunFd = null
         // Ядро MRTT понимает команду STOP по stdin (протокол референса).
         runCatching {
             stdin?.write("STOP\n".toByteArray())
@@ -145,6 +153,26 @@ class MrttAdapter(
         state.set(TransportStatus.STOPPED)
     }
 
+    private fun waitSocksReady(socksPort: Int) {
+        val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
+        var lastError: IOException? = null
+        while (System.currentTimeMillis() < deadline && !stopping.get()) {
+            if (process?.isAlive == false) {
+                throw IOException(failure.get() ?: lastErrorLine.get() ?: MrttErrorMessages.processExited(-1))
+            }
+            try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", socksPort), SOCKS_PROBE_TIMEOUT_MS)
+                }
+                return
+            } catch (e: IOException) {
+                lastError = e
+                runCatching { Thread.sleep(SOCKS_PROBE_INTERVAL_MS) }
+            }
+        }
+        throw IOException(failure.get() ?: lastError?.message?.takeIf { it.isNotBlank() } ?: MrttErrorMessages.CORE_TIMEOUT)
+    }
+
     private fun resolveBinary(): File {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val binary = File(nativeDir, BINARY_NAME)
@@ -152,14 +180,6 @@ class MrttAdapter(
             throw IOException(MrttErrorMessages.CORE_NOT_INSTALLED)
         }
         return binary
-    }
-
-    private fun isReady(): Boolean = readyLatch.count == 0L && failure.get() == null
-
-    private fun failStart(message: String) {
-        if (failure.compareAndSet(null, message)) {
-            readyLatch.countDown()
-        }
     }
 
     private fun readLoop(proc: Process) {
@@ -191,22 +211,21 @@ class MrttAdapter(
 
             lower.contains("vk_auth_required") || lower.contains("captcha") -> CAPTCHA_REQUIRED
 
-            lower.contains("recvtunfd: ctx") || (lower.contains("tun-fd-sock") && lower.contains("fail")) ->
-                cleaned
-
             else -> null
         }
         if (lower.contains("fatal") || lower.contains("error")) {
             lastErrorLine.compareAndSet(null, cleaned)
         }
-        if (fatal != null && !isReady()) failStart(fatal)
+        if (fatal != null && state.get() == TransportStatus.STARTING) {
+            failure.compareAndSet(null, fatal)
+        }
         logs.log(TAG, cleaned)
     }
 
     private fun handleProcessExit(exitCode: Int) {
         if (stopping.get() || failure.get() != null) return
-        if (!isReady()) {
-            failStart(lastErrorLine.get() ?: MrttErrorMessages.processExited(exitCode))
+        if (state.get() != TransportStatus.RUNNING) {
+            failure.compareAndSet(null, lastErrorLine.get() ?: MrttErrorMessages.processExited(exitCode))
             return
         }
         val suffix = if (exitCode >= 0) " (код $exitCode)" else ""
@@ -250,6 +269,8 @@ class MrttAdapter(
     companion object {
         const val BINARY_NAME = "libmrtt.so"
         const val START_TIMEOUT_MS = 30_000L
+        const val SOCKS_PROBE_TIMEOUT_MS = 400
+        const val SOCKS_PROBE_INTERVAL_MS = 150L
         const val STOP_GRACE_MS = 3_000L
         const val EXIT_WAIT_MS = 2_000L
         const val FORCE_KILL_WAIT_MS = 1_000L
