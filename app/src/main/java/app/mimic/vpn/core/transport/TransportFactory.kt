@@ -22,6 +22,7 @@ import app.mimic.vpn.core.qwdtt.QwdttAdapter
 import app.mimic.vpn.core.qwdtt.QwdttConfig
 import app.mimic.vpn.core.qwdtt.QwdttCoreConfig
 import app.mimic.vpn.core.qwdtt.QwdttErrorMessages
+import app.mimic.vpn.core.qwdtt.QwdttIdentity
 import app.mimic.vpn.core.qwdtt.QwdttLink
 import app.mimic.vpn.core.wdtt.WdttAdapter
 import app.mimic.vpn.core.wdtt.WdttConfig
@@ -399,6 +400,7 @@ object TransportFactory {
                 udpPort = BridgePorts.udp(),
                 socksUser = BridgePorts.user(),
                 socksPassword = BridgePorts.password(),
+                deviceId = QwdttIdentity.deviceId(context),
             )
         } catch (e: IllegalStateException) {
             throw IOException(e.message ?: CsqttErrorMessages.PROFILE_CORRUPT, e)

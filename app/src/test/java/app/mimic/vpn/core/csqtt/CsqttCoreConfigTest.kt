@@ -1,8 +1,12 @@
 package app.mimic.vpn.core.csqtt
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +24,17 @@ class CsqttCoreConfigTest {
         version = version,
         workers = 10,
     )
+
+    private fun profile(
+        vararg extra: Pair<String, Any>,
+        hashes: List<String> = listOf("a1b2c3d4e5f60718"),
+    ): JSONObject = JSONObject()
+        .put("type", "csqtt")
+        .put("server", "vpn.example.com")
+        .put("server_port", 46000)
+        .put("password", "s3cret")
+        .put("hashes", JSONArray().apply { hashes.forEach { put(it) } })
+        .apply { for ((key, value) in extra) put(key, value) }
 
     @Test
     fun variantForMapsKnownVersionsAndFallsBackToLegacy() {
@@ -56,6 +71,18 @@ class CsqttCoreConfigTest {
         assertEquals(10, json.getInt("workers"))
         assertEquals("vpn.example.com", json.getString("server"))
         assertEquals(46000, json.getInt("server_port"))
+        assertEquals("auto", json.getString("srtp_mode"))
+        assertFalse(json.has("native_srtp"))
+        assertEquals("8202606,6287487", json.getString("client_ids"))
+        assertEquals("auto", json.getString("captcha_mode"))
+        assertEquals("manual", json.getString("hash_source"))
+        assertEquals("vkcalls", json.getString("vk_anon_path"))
+        assertEquals("unknown", json.getString("device_id"))
+        assertEquals("firefox", json.getString("fingerprint"))
+        assertEquals("unified", json.getString("obfs"))
+        assertEquals("a1b2c3d4e5f60718", json.getJSONArray("hashes").getString(0))
+        assertFalse(json.has("turn_account"))
+        assertTrue(json.has("vk_access_token"))
     }
 
     @Test
@@ -116,5 +143,144 @@ class CsqttCoreConfigTest {
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals("Проверьте адрес и порт сервера CSQTT", error?.message)
+    }
+
+    @Test
+    fun defaultsToTeamsTurnWhenSourceNotSpecified() {
+        val parsed = CsqttConfig.fromJson(profile(hashes = emptyList()))
+        assertNotNull(parsed)
+        assertTrue(parsed!!.teams)
+        assertNull(parsed.validationError())
+        val built = CsqttCoreConfig.build(parsed, 1080, 5555, "u", "p", deviceId = "device-1")
+        assertEquals("rawlinevkteamsguest", built.getJSONArray("hashes").getString(0))
+        assertEquals(1, built.getJSONArray("hashes").length())
+        assertEquals("manual", built.getString("hash_source"))
+        assertEquals("vkcalls", built.getString("vk_anon_path"))
+        assertEquals("teams", built.getJSONObject("turn_account").getString("provider"))
+        assertEquals("device-1", built.getString("device_id"))
+        assertFalse(built.has("vk_access_token"))
+    }
+
+    @Test
+    fun linkWithoutHashesBuildsTeamsProfile() {
+        val fields = CsqttLink.importLink(
+            "csqtt://connect?v=2&host=vpn.example.com&peer=46000&password=s3cret",
+        )
+        assertNotNull(fields)
+        val parsed = CsqttConfig.fromJson(fields!!.toJsonObject())
+        assertNotNull(parsed)
+        assertTrue(parsed!!.teams)
+        assertTrue(parsed.hashes.isEmpty())
+        assertNull(parsed.validationError())
+        val built = CsqttCoreConfig.build(parsed, 1080, 5555, "u", "p")
+        assertEquals("rawlinevkteamsguest", built.getJSONArray("hashes").getString(0))
+        assertEquals("teams", built.getJSONObject("turn_account").getString("provider"))
+    }
+
+    @Test
+    fun linkWithTokenAndHashesStillDefaultsToTeams() {
+        val fields = CsqttLink.importLink(
+            "csqtt://connect?v=2&host=vpn.example.com&peer=46000&password=s3cret" +
+                "&hashes=abcdef0123456789&token=tok123",
+        )
+        assertNotNull(fields)
+        val parsed = CsqttConfig.fromJson(fields!!.toJsonObject())
+        assertNotNull(parsed)
+        assertTrue(parsed!!.teams)
+        val built = CsqttCoreConfig.build(parsed, 1080, 5555, "u", "p")
+        assertEquals("rawlinevkteamsguest", built.getJSONArray("hashes").getString(0))
+        assertEquals("manual", built.getString("hash_source"))
+        assertEquals("vkcalls", built.getString("vk_anon_path"))
+        assertFalse(built.has("vk_access_token"))
+    }
+
+    @Test
+    fun explicitTeamsFalseUsesManualHashesAndToken() {
+        val parsed = CsqttConfig.fromJson(
+            profile(
+                "teams" to false,
+                "turn_source" to "vk",
+                "vk_access_token" to "tok123",
+                "hash_source" to "auto_js",
+                "vk_anon_path" to "auto_js",
+            ),
+        )
+        assertNotNull(parsed)
+        assertFalse(parsed!!.teams)
+        assertNull(parsed.validationError())
+        val built = CsqttCoreConfig.build(parsed, 1080, 5555, "u", "p")
+        assertEquals("a1b2c3d4e5f60718", built.getJSONArray("hashes").getString(0))
+        assertEquals("auto_js", built.getString("hash_source"))
+        assertEquals("auto_js", built.getString("vk_anon_path"))
+        assertEquals("tok123", built.getString("vk_access_token"))
+        assertFalse(built.has("turn_account"))
+    }
+
+    @Test
+    fun teamsSourceFollowsExplicitFields() {
+        assertEquals(false, CsqttConfig.fromJson(profile("turn_source" to "vk"))!!.teams)
+        assertEquals(false, CsqttConfig.fromJson(profile("turn_source" to "max"))!!.teams)
+        assertEquals(true, CsqttConfig.fromJson(profile("turn_source" to "teams"))!!.teams)
+        assertEquals(true, CsqttConfig.fromJson(profile("vk_auth" to "teams"))!!.teams)
+        assertEquals(true, CsqttConfig.fromJson(profile("vk_auth" to "anonymous"))!!.teams)
+        assertEquals(true, CsqttConfig.fromJson(profile("teams" to true, "turn_source" to "vk"))!!.teams)
+        assertEquals(false, CsqttConfig.fromJson(profile("teams" to false, "turn_source" to "teams"))!!.teams)
+    }
+
+    @Test
+    fun teamsFalseWithoutHashesFailsValidation() {
+        val parsed = CsqttConfig.fromJson(profile("teams" to false, "turn_source" to "vk", hashes = emptyList()))
+        assertNotNull(parsed)
+        assertFalse(parsed!!.teams)
+        assertEquals("Добавьте хеши VK в профиль или выберите VK Teams", parsed.validationError())
+        val error = runCatching {
+            CsqttCoreConfig.build(parsed, 1080, 5555, "u", "p")
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+    }
+
+    @Test
+    fun tokenProfileRequiresTokenForAutoJs() {
+        val parsed = CsqttConfig.fromJson(
+            profile("teams" to false, "hash_source" to "auto_js", "vk_anon_path" to "auto_js", hashes = emptyList()),
+        )
+        assertNotNull(parsed)
+        assertEquals("Проверьте VK-токен профиля CSQTT", parsed!!.validationError())
+    }
+
+    @Test
+    fun normalizesLegacyTransportSrtpAndWorkers() {
+        val parsed = CsqttConfig.fromJson(
+            profile("turn_tcp" to true, "srtp_mode" to "wrap-srtp", "workers" to 18),
+        )
+        assertNotNull(parsed)
+        parsed!!
+        assertEquals("tcp_tls", parsed.turnTransport)
+        assertEquals("wrap", parsed.srtpMode)
+        assertEquals(10, parsed.workers)
+        assertEquals(5, CsqttConfig.normalizeWorkers(1))
+        assertEquals(5, CsqttConfig.normalizeWorkers(9))
+        assertEquals(90, CsqttConfig.normalizeWorkers(99))
+        assertEquals(100, CsqttConfig.normalizeWorkers(126))
+        assertEquals("dtls", CsqttConfig.fromJson(profile("srtp_mode" to "dtls-srtp"))!!.srtpMode)
+        assertEquals("tcp_tls", CsqttConfig.fromJson(profile("turn_transport" to "tcp-tls"))!!.turnTransport)
+    }
+
+    @Test
+    fun buildBracketsIpv6PeerAndKeepsClientFields() {
+        val parsed = CsqttConfig.fromJson(
+            profile("fingerprint" to "chrome", "client_ids" to "1,2", "captcha_mode" to "wv"),
+        )
+        assertNotNull(parsed)
+        val built = CsqttCoreConfig.build(
+            parsed!!.copy(server = "2001:db8::1", srtpMode = "dtls", obfuscation = "audio"),
+            1080, 5555, "u", "p",
+        )
+        assertEquals("[2001:db8::1]:46000", built.getString("peer"))
+        assertEquals("chrome", built.getString("fingerprint"))
+        assertEquals("1,2", built.getString("client_ids"))
+        assertEquals("wv", built.getString("captcha_mode"))
+        assertEquals("dtls", built.getString("srtp_mode"))
+        assertEquals("audio", built.getString("obfs"))
     }
 }
