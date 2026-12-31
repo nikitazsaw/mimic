@@ -113,8 +113,15 @@ data class QwdttConfig(
                 directPort = listOf("direct_port", "directPort", "direct").firstOrNull(obj::has)
                     ?.let { obj.optInt(it, DEFAULT_DIRECT_PORT) } ?: DEFAULT_DIRECT_PORT,
                 hashSource = if (obj.optString("hash_source") == HASH_SOURCE_AUTO) HASH_SOURCE_AUTO else HASH_SOURCE_MANUAL,
-                teams = obj.optBoolean("teams") || obj.optString("turn_source") == "teams" ||
-                    obj.optString("vk_auth") == "teams",
+                // В Mimic нет аккаунт-лаборатории и решателя капчи VK, поэтому источник по
+                // умолчанию — VK Teams без аккаунта (vk_auth=teams); явные teams=false или
+                // turn_source=vk/max возвращают ручные хеши.
+                teams = when {
+                    obj.has("teams") -> obj.optBoolean("teams")
+                    obj.optString("turn_source").isNotEmpty() -> obj.optString("turn_source") == "teams"
+                    obj.optString("vk_auth") == "teams" -> true
+                    else -> true
+                },
             )
         }
     }

@@ -54,4 +54,28 @@ class QwdttConfigTest {
         assertEquals(listOf("h1"), config.hashes)
         assertEquals(QwdttConfig.MODE_WG, config.mode)
     }
+
+    @Test
+    fun defaultsToTeamsTurnWhenSourceNotSpecified() {
+        val config = QwdttConfig.fromJson(
+            org.json.JSONObject().put("type", "qwdtt").put("server", "vpn.example.com").put("password", "pw"),
+        )
+        assertNotNull(config)
+        assertEquals(true, config!!.teams)
+        val explicitVk = QwdttConfig.fromJson(
+            org.json.JSONObject().put("type", "qwdtt").put("server", "vpn.example.com").put("password", "pw")
+                .put("teams", false).put("turn_source", "vk"),
+        )
+        assertEquals(false, explicitVk!!.teams)
+    }
+
+    @Test
+    fun normalizesRawtunModeAndDirectPort() {
+        val config = QwdttConfig.fromJson(
+            org.json.JSONObject().put("type", "qwdtt").put("server", "vpn.example.com").put("password", "pw")
+                .put("mode", "rawtun").put("direct", 56009),
+        )
+        assertEquals(QwdttConfig.MODE_RAW, config!!.mode)
+        assertEquals(56009, config.directPort)
+    }
 }
