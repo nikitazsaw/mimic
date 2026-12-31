@@ -24,16 +24,16 @@ data class WdttLaunchConfig(
     companion object {
         fun build(config: WdttConfig, deviceId: String, deviceInfo: String): WdttLaunchConfig {
             config.validationError()?.let { throw IllegalStateException(it) }
-            // Одна группа воркеров на девять воркеров, до 4 групп (референс accountGroups).
-            val calls = if (config.hashes.isEmpty()) {
-                emptyList()
-            } else {
-                config.hashes
+            val effectiveDeviceId = deviceId.trim().ifEmpty { config.deviceId.trim() }
+            if (effectiveDeviceId.isEmpty() || effectiveDeviceId.any { it == '\n' || it == '\r' || it == '|' }) {
+                throw IllegalStateException(WdttErrorMessages.PROFILE_CORRUPT)
             }
+            // VK Teams даёт TURN без хешей; ручной источник несёт хеши профиля (референс privateConfig).
+            val calls = if (config.teams) emptyList() else config.hashes
             val args = mutableListOf(
                 "-peer", config.peerAddress,
                 "-startup-config-stdin=true",
-                "-n", config.workers.toString(),
+                "-n", config.normalizedWorkers.toString(),
                 "-listen", "127.0.0.1:${config.udpPort}",
                 "-transport-experiment", "auto",
                 "-mode", "socks5",
@@ -46,7 +46,7 @@ data class WdttLaunchConfig(
                 "-turn-stream-first=${config.tcpOnly}",
                 "-connection-udp-backoff=0",
                 "-rt-masque=${config.rtMasque}",
-                "-device-id", deviceId,
+                "-device-id", effectiveDeviceId,
                 "-device-info", deviceInfo,
                 "-config-first-start=true",
             )

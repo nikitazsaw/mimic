@@ -350,7 +350,7 @@ object TransportFactory {
             )
             WdttLaunchConfig.build(
                 config = wdttConfig,
-                deviceId = "",
+                deviceId = wdttConfig.deviceId,
                 deviceInfo = WdttDeviceInfo.build(context),
             )
         } catch (e: IllegalStateException) {

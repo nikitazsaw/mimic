@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WdttLinkTest {
@@ -38,6 +39,25 @@ class WdttLinkTest {
         assertEquals("p@ss", config.password)
         assertEquals(listOf("hashhashhash12345"), config.hashes)
         assertEquals("Profile", config.name)
+    }
+
+    @Test
+    fun parsesMaxWorkersLimit() {
+        val obj = WdttLink.importLink(
+            "wdtt://connect?v=1&host=vpn.example.com&dtls=56000&wg=56001&local=9000" +
+                "&password=secret&hashes=abc123def4567890&max_workers=27",
+        )
+        assertNotNull(obj)
+        val config = WdttConfig.fromJson(obj!!)!!
+        assertEquals(27, config.maxWorkers)
+        assertEquals(27, config.workers)
+        assertTrue(config.teams)
+        assertNull(
+            WdttLink.importLink(
+                "wdtt://connect?v=1&host=vpn.example.com&dtls=56000&wg=56001&local=9000" +
+                    "&password=secret&max_workers=20",
+            ),
+        )
     }
 
     @Test

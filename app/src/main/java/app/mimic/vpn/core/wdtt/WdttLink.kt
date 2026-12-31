@@ -43,7 +43,15 @@ object WdttLink {
             .put("password", password)
             .put("hashes", params["hashes"].orEmpty())
             .put("tag", params["name"].orEmpty().ifEmpty { params["#"].orEmpty() })
-        params["workers"]?.toIntOrNull()?.let { obj.put("workers", it) }
+        if (params.containsKey("max_workers")) {
+            val limit = params["max_workers"]?.toIntOrNull() ?: return null
+            if (limit !in 9..108 || limit % 9 != 0) return null
+            obj.put("max_workers", limit)
+            obj.put("workers", limit)
+        }
+        if (params.containsKey("workers")) {
+            obj.put("workers", params["workers"]?.toIntOrNull() ?: return null)
+        }
         params["turn_sni"]?.let { obj.put("turn_sni", it) }
         params["fingerprint"]?.takeIf { it.isNotEmpty() }?.let { obj.put("fingerprint", it) }
         params["client_ids"]?.takeIf { it.isNotEmpty() }?.let { obj.put("client_ids", it) }

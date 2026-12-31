@@ -11,6 +11,7 @@ object WdttErrorMessages {
     const val LINK_INVALID = "Ссылка недействительна или устарела"
     const val SERVER_REQUIRED = "Проверьте адрес и порт сервера"
     const val PASSWORD_INVALID = "Проверьте пароль профиля"
+    const val HASHES_REQUIRED = "Добавьте хеши VK в профиль или выберите источник TURN VK Teams"
     const val SOCKS_NOT_READY = "Мост WDTT Plus не открыл SOCKS-порт"
 
     /** Порог START_CONFIG, который ядро читает по stdin (base64 url-safe без набивки). */

@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 
 /**
  * Транспорт WDTT Plus: `libwdttplus.so` получает флаги в argv и секреты
@@ -42,7 +43,7 @@ class WdttAdapter(
     private val stopping = AtomicBoolean(false)
     private val ready = CountDownLatch(1)
     private val failure = AtomicReference<String?>(null)
-    private val redactor = LogRedactor(launchConfig.hashes + launchConfig.start.optString("connection_password"))
+    private lateinit var redactor: LogRedactor
 
     private var process: Process? = null
     @Volatile
@@ -51,6 +52,8 @@ class WdttAdapter(
     private var readerThread: Thread? = null
     @Volatile
     private var sessionDir: File? = null
+    @Volatile
+    private var lifecycle: WdttLifecycle? = null
 
     override fun status(): TransportStatus = state.get()
 
@@ -69,19 +72,39 @@ class WdttAdapter(
             check(session.mkdirs() || session.isDirectory) { "Не удалось создать сессию WDTT" }
             sessionDir = session
 
-            val argv = launchConfig.args.map { redactor.redact(it) ?: it }
+            val start = JSONObject(launchConfig.start.toString())
+            if ("-vk-teams=true" in launchConfig.args) {
+                val teamsDir = File(context.noBackupFilesDir, "wdttplus/teams")
+                check(teamsDir.isDirectory || teamsDir.mkdirs()) { WdttErrorMessages.CORE_START_FAILED }
+                WdttLaunchExtras.applyTeams(start, launchConfig.args, teamsDir)
+            }
+            var commandArgs = launchConfig.args
+            if ("-rt-masque=true" in commandArgs) {
+                val state = File(context.noBackupFilesDir, "wdttplus")
+                check(state.isDirectory || state.mkdirs()) { WdttErrorMessages.CORE_START_FAILED }
+                commandArgs = WdttLaunchExtras.masqueArgs(commandArgs, File(state, "rt-masque-v1.json"))
+            }
+            redactor = LogRedactor(
+                launchConfig.hashes +
+                    launchConfig.start.optString("connection_password") +
+                    start.optString("teams_key"),
+            )
+            val argv = commandArgs.map { redactor.redact(it) ?: it }
             val builder = ProcessBuilder(argv)
                 .directory(session)
                 .redirectErrorStream(true)
+            builder.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
+            builder.environment()["XDG_CACHE_HOME"] = (session.parentFile ?: session).absolutePath
             val started = builder.start()
             process = started
             stdin = started.outputStream
 
             // Секреты уходят на stdin: START_CONFIG|<base64 url-safe>\n
             val startLine = WdttErrorMessages.START_CONFIG_PREFIX +
-                WdttStartConfig.encode(launchConfig.start.toString()) + "\n"
+                WdttStartConfig.encode(start.toString()) + "\n"
             stdin!!.write(startLine.toByteArray(Charsets.UTF_8))
             stdin!!.flush()
+            lifecycle = WdttLifecycle(context) { command -> sendCommand(command) }
 
             readerThread = Thread({ readLoop(started) }, "mimic-wdtt-reader").apply {
                 isDaemon = true
@@ -170,13 +193,41 @@ class WdttAdapter(
         logs.log(TAG, message)
     }
 
+    private fun sendCommand(command: String) {
+        val out = stdin ?: return
+        synchronized(this) {
+            runCatching {
+                out.write((command + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+        }
+    }
+
     private fun terminateProcess() {
+        lifecycle?.close()
+        lifecycle = null
         val proc = process
         if (proc != null && proc.isAlive) {
-            runCatching { proc.destroy() }
-            runCatching { proc.waitFor(STOP_GRACE_MS, TimeUnit.MILLISECONDS) }
-            if (proc.isAlive) runCatching { proc.destroyForcibly() }
+            // Команда STOP по stdin даёт ядру штатно закрыть сессию (референс CarrierProcess.close).
+            synchronized(this) {
+                runCatching {
+                    stdin?.write("STOP\n".toByteArray(Charsets.UTF_8))
+                    stdin?.flush()
+                    stdin?.close()
+                }
+            }
+            stdin = null
+            val exited = runCatching { proc.waitFor(STOP_GRACE_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+            if (!exited) {
+                runCatching { proc.destroy() }
+                val terminated = runCatching { proc.waitFor(STOP_GRACE_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+                if (!terminated) {
+                    runCatching { proc.destroyForcibly() }
+                    runCatching { proc.waitFor(STOP_GRACE_MS, TimeUnit.MILLISECONDS) }
+                }
+            }
         }
+        stdin = null
         process = null
         sessionDir?.let { dir -> runCatching { dir.deleteRecursively() } }
         sessionDir = null
@@ -185,7 +236,7 @@ class WdttAdapter(
     companion object {
         private const val TAG = "WDTT"
         private const val START_TIMEOUT_MS = 30_000L
-        private const val STOP_GRACE_MS = 3_000L
+        private const val STOP_GRACE_MS = 1_000L
         fun resolveBinary(context: Context): File =
             File(context.applicationInfo.nativeLibraryDir, "libwdttplus.so")
     }
