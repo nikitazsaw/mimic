@@ -142,4 +142,89 @@ class SoarLinkTest {
         assertNotNull(SoarLink.importLink(padded + "?x=1"))
         assertNotNull(SoarLink.importLink("  $padded  "))
     }
+
+    @Test
+    fun formatLinkUsesUrlSafeAlphabetVersionAndSoarSettings() {
+        val settings = JSONObject()
+            .put("discovery", false)
+            .put("country", "RU")
+            .put("transport", "tcp")
+        val config = SoarConfig(
+            name = "Soar",
+            domain = "vpn.example.com.",
+            publicKey = key,
+            resolvers = listOf("8.8.8.8:53"),
+            soar = settings,
+        )
+        val link = SoarLink.formatLink(config)
+        assertNotNull(link)
+        val payload = link!!.removePrefix("soar://")
+        assertFalse(payload.contains('+'))
+        assertFalse(payload.contains('/'))
+        assertFalse(payload.contains('='))
+        val body = JSONObject(String(Base64.getUrlDecoder().decode(payload), Charsets.UTF_8))
+        assertEquals(1, body.getInt("version"))
+        val profile = body.getJSONObject("profile")
+        assertEquals("vpn.example.com", profile.getJSONObject("server").getString("domain"))
+        val decodedSettings = profile.getJSONObject("soarSettings")
+        assertFalse(decodedSettings.getBoolean("discovery"))
+        assertEquals("RU", decodedSettings.getString("country"))
+        assertEquals("tcp", decodedSettings.getString("transport"))
+
+        val parsed = SoarLink.importLink(link)!!
+        assertEquals("vpn.example.com", parsed.domain)
+        assertEquals("vpn.example.com", parsed.normalizedDomain())
+        val parsedSettings = parsed.soarSettings()
+        assertNotNull(parsedSettings)
+        assertFalse(parsedSettings!!.getBoolean("discovery"))
+        assertEquals("RU", parsedSettings.getString("country"))
+        assertEquals("tcp", parsedSettings.getString("transport"))
+        assertNull(parsed.validationError())
+    }
+
+    @Test
+    fun importLinkReadsSoarSettingsAndIgnoresEmptyOnes() {
+        val server = JSONObject().put("domain", "vpn.example.com").put("public_key", key)
+        val withSettings = JSONObject()
+            .put("name", "Soar")
+            .put("server", server)
+            .put("soarSettings", JSONObject().put("country", "DE").put("maxStreams", 8))
+        val parsed = SoarLink.importLink(profileLink(withSettings))
+        assertNotNull(parsed)
+        assertEquals("DE", parsed!!.soarSettings()!!.getString("country"))
+        assertEquals(8, parsed.soarSettings()!!.getInt("maxStreams"))
+
+        val emptySettings = JSONObject()
+            .put("name", "Soar")
+            .put("server", JSONObject().put("domain", "vpn.example.com").put("public_key", key))
+            .put("soarSettings", JSONObject())
+        val parsedEmpty = SoarLink.importLink(profileLink(emptySettings))
+        assertNotNull(parsedEmpty)
+        assertNull(parsedEmpty!!.soarSettings())
+    }
+
+    @Test
+    fun importLinkNormalizesTrailingDotAndRejectsLoopback() {
+        val server = JSONObject().put("domain", " vpn.example.com. ").put("public_key", key)
+        val parsed = SoarLink.importLink(profileLink(JSONObject().put("name", "Soar").put("server", server)))
+        assertNotNull(parsed)
+        assertEquals("vpn.example.com", parsed!!.domain)
+        assertNull(parsed.validationError())
+
+        val loopback = JSONObject().put("domain", "127.0.0.1.").put("public_key", key)
+        assertNull(SoarLink.importLink(profileLink(JSONObject().put("server", loopback))))
+    }
+
+    @Test
+    fun importLinkKeepsResolversWithLineBreaksForValidationToReject() {
+        val server = JSONObject().put("domain", "vpn.example.com").put("public_key", key)
+        val profile = JSONObject()
+            .put("name", "Soar")
+            .put("server", server)
+            .put("resolvers", JSONArray().put("8.8.8.8:53\n1.1.1.1:53"))
+        val parsed = SoarLink.importLink(profileLink(profile))
+        assertNotNull(parsed)
+        assertEquals(SoarErrorMessages.PROFILE_CORRUPT, parsed!!.validationError())
+        assertNull(SoarLink.formatLink(parsed))
+    }
 }

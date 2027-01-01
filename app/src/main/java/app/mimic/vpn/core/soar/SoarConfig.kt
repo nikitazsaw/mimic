@@ -5,16 +5,25 @@ import java.util.Base64
 
 /**
  * Профиль Soar (DNS-туннель): домен, публичный ключ (base64, 32 байта),
- * резолверы. Валидация повторяет DnsTunnel.valid() референса для "soar".
+ * резолверы и расширенные настройки `soar` (discovery/country/transport...).
+ * Валидация повторяет DnsTunnel.valid() референса для "soar".
  */
 data class SoarConfig(
     val name: String = "",
     val domain: String = "",
     val publicKey: String = "",
     val resolvers: List<String> = emptyList(),
+    /** Расширенные настройки WhiteDNS (`soarSettings` ссылки, ключ `soar` профиля). */
+    val soar: JSONObject? = null,
 ) {
+    /** Домен как его ждёт ядро: без пробелов и завершающей точки (parseFromJson референса). */
+    fun normalizedDomain(): String = domain.trim().trimEnd('.')
+
+    /** Непустой объект настроек `soar` или null, если настроек нет. */
+    fun soarSettings(): JSONObject? = soar?.takeIf { it.length() > 0 }
+
     fun validationError(): String? {
-        val domain = domain.trim()
+        val domain = normalizedDomain()
         if (domain.isEmpty() || domain.length > MAX_DOMAIN_LENGTH) return SoarErrorMessages.SERVER_REQUIRED
         if (!domain.contains('.')) return SoarErrorMessages.SERVER_REQUIRED
         if (domain.any { it.isWhitespace() || it == '/' }) return SoarErrorMessages.SERVER_REQUIRED
@@ -25,6 +34,7 @@ data class SoarConfig(
         val key = publicKey.trim()
         val decoded = runCatching { Base64.getDecoder().decode(padBase64(key)) }.getOrNull()
         if (decoded == null || decoded.size != KEY_BYTES) return SoarErrorMessages.KEY_INVALID
+        if (resolvers.any { it.contains('\n') || it.contains('\r') }) return SoarErrorMessages.PROFILE_CORRUPT
         return null
     }
 
@@ -48,11 +58,13 @@ data class SoarConfig(
                     array.optString(i).takeIf { it.isNotBlank() }?.let(resolvers::add)
                 }
             }
+            val soar = obj.optJSONObject("soar")?.takeIf { it.length() > 0 }?.let { JSONObject(it.toString()) }
             return SoarConfig(
-                name = obj.optString("name"),
-                domain = obj.optString("domain").trim(),
+                name = obj.optString("name").ifEmpty { obj.optString("tag") },
+                domain = obj.optString("domain").trim().trimEnd('.'),
                 publicKey = obj.optString("pubkey").trim(),
                 resolvers = resolvers,
+                soar = soar,
             )
         }
 

@@ -5,7 +5,8 @@ import java.util.Base64
 
 /**
  * Ссылка `soar://<base64 whitedns.profile JSON>`: домен, публичный ключ
- * сервера, резолверы. Повторяет parseWhiteDns референса для схемы soar.
+ * сервера, резолверы и soarSettings. Повторяет parseWhiteDns/exportWhiteDns
+ * референса для схемы soar.
  */
 object SoarLink {
 
@@ -33,7 +34,7 @@ object SoarLink {
                 if (value.isNotEmpty()) domains.add(value)
             }
         }
-        val domain = domains.firstOrNull() ?: server.optString("domain").trim()
+        val domain = (domains.firstOrNull() ?: server.optString("domain").trim()).trimEnd('.')
         if (domain.isEmpty() || SoarConfig.isLoopbackDomain(domain)) return null
         val resolvers = mutableListOf<String>()
         profile.optJSONArray("resolvers")?.let { array ->
@@ -42,31 +43,36 @@ object SoarLink {
                 if (value.isNotEmpty()) resolvers.add(value)
             }
         }
+        val soar = profile.optJSONObject("soarSettings")?.takeIf { it.length() > 0 }
+            ?.let { JSONObject(it.toString()) }
         return SoarConfig(
             name = profile.optString("name"),
             domain = domain,
             publicKey = server.optString("public_key").trim(),
             resolvers = resolvers,
+            soar = soar,
         )
     }
 
-    /** Формирует ссылку профиля Soar. */
+    /** Формирует ссылку профиля Soar (whitedns.profile, base64url без набивки). */
     fun formatLink(config: SoarConfig): String? {
         config.validationError()?.let { return null }
         val server = JSONObject()
-            .put("domain", config.domain.trim())
+            .put("domain", config.normalizedDomain())
             .put("public_key", config.publicKey.trim())
         val profile = JSONObject()
             .put("name", config.name)
             .put("server", server)
+        config.soarSettings()?.let { profile.put("soarSettings", JSONObject(it.toString())) }
         if (config.resolvers.isNotEmpty()) {
             profile.put("resolvers", org.json.JSONArray().apply { config.resolvers.forEach { put(it) } })
         }
         val body = JSONObject()
             .put("schema", "whitedns.profile")
+            .put("version", 1)
             .put("import_type", "soar")
             .put("profile", profile)
-        return SCHEME + Base64.getEncoder().withoutPadding().encodeToString(
+        return SCHEME + Base64.getUrlEncoder().withoutPadding().encodeToString(
             body.toString().toByteArray(Charsets.UTF_8),
         )
     }

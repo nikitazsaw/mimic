@@ -9,6 +9,7 @@ class SoarLaunchSpecTest {
     fun `constants match the core binary and config flag`() {
         assertEquals("libsoar.so", SoarLaunchSpec.BINARY_NAME)
         assertEquals("--rawline-config", SoarLaunchSpec.CONFIG_FLAG)
+        assertEquals(24, SoarLaunchSpec.MIN_API)
     }
 
     @Test

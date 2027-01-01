@@ -1,7 +1,9 @@
 package app.mimic.vpn.core.soar
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
@@ -15,11 +17,13 @@ class SoarCoreConfigTest {
     private fun config(
         publicKey: String = unpaddedKey,
         domain: String = " tunnel.example.com ",
+        soar: JSONObject? = null,
     ): SoarConfig = SoarConfig(
         name = "Soar",
         domain = domain,
         publicKey = publicKey,
         resolvers = listOf("77.88.8.8:53", "1.1.1.1:53"),
+        soar = soar,
     )
 
     @Test
@@ -43,6 +47,48 @@ class SoarCoreConfigTest {
         assertEquals("77.88.8.8:53", json.getJSONArray("resolvers").getString(0))
         assertEquals("1.1.1.1:53", json.getJSONArray("resolvers").getString(1))
         assertEquals(0, json.getJSONArray("system_resolvers").length())
+        assertEquals(unpaddedKey, json.getString("pubkey"))
+        assertFalse(json.has("soar"))
+    }
+
+    @Test
+    fun `system resolvers are passed through distinct like reference`() {
+        val json = SoarCoreConfig.build(
+            config(),
+            socksPort = 1080,
+            socksUser = "user",
+            socksPassword = "pass",
+            systemResolvers = listOf("192.168.1.1:53", "77.88.8.8:53", "192.168.1.1:53"),
+        )
+        val system = json.getJSONArray("system_resolvers")
+        assertEquals(2, system.length())
+        assertEquals("192.168.1.1:53", system.getString(0))
+        assertEquals("77.88.8.8:53", system.getString(1))
+    }
+
+    @Test
+    fun `domain trailing dot is normalized in core config`() {
+        val json = SoarCoreConfig.build(config(domain = "  tunnel.example.com. "), 1080, "u", "p")
+        assertEquals("tunnel.example.com", json.getString("domain"))
+    }
+
+    @Test
+    fun `soar settings are passed to the core and omitted when empty`() {
+        val settings = JSONObject()
+            .put("discovery", false)
+            .put("country", "RU")
+            .put("transport", "tcp")
+            .put("maxStreams", 16)
+        val json = SoarCoreConfig.build(config(soar = settings), 1080, "u", "p")
+        val soar = json.getJSONObject("soar")
+        assertFalse(soar.getBoolean("discovery"))
+        assertEquals("RU", soar.getString("country"))
+        assertEquals("tcp", soar.getString("transport"))
+        assertEquals(16, soar.getInt("maxStreams"))
+
+        val without = SoarCoreConfig.build(config(soar = JSONObject()), 1080, "u", "p")
+        assertFalse(without.has("soar"))
+        assertNull(without.optJSONObject("soar"))
     }
 
     @Test
@@ -69,5 +115,23 @@ class SoarCoreConfigTest {
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals(SoarErrorMessages.SERVER_REQUIRED, error?.message)
+    }
+
+    @Test
+    fun `invalid socks listener and credentials throw illegal state`() {
+        for (port in listOf(0, -1, 65_536)) {
+            val error = runCatching {
+                SoarCoreConfig.build(config(), socksPort = port, socksUser = "u", socksPassword = "p")
+            }.exceptionOrNull()
+            assertTrue("port=$port error=$error", error is IllegalStateException)
+            assertEquals(SoarErrorMessages.CORE_START_FAILED, error?.message)
+        }
+        for ((user, pass) in listOf("" to "p", "u" to "", "u".repeat(256) to "p", "u" to "p".repeat(256))) {
+            val error = runCatching {
+                SoarCoreConfig.build(config(), socksPort = 1080, socksUser = user, socksPassword = pass)
+            }.exceptionOrNull()
+            assertTrue("user=${user.length} pass=${pass.length} error=$error", error is IllegalStateException)
+            assertEquals(SoarErrorMessages.CORE_START_FAILED, error?.message)
+        }
     }
 }

@@ -3,6 +3,7 @@ package app.mimic.vpn.core.soar
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +28,15 @@ class SoarConfigTest {
     }
 
     @Test
+    fun `trailing dot is normalized like reference parseFromJson`() {
+        val dotted = config(domain = "  tunnel.example.com.  ")
+        assertNull(dotted.validationError())
+        assertEquals("tunnel.example.com", dotted.normalizedDomain())
+        assertEquals("tunnel.example.com", config(domain = "tunnel.example.com..").normalizedDomain())
+        assertEquals(SoarErrorMessages.SERVER_REQUIRED, config(domain = ".").validationError())
+    }
+
+    @Test
     fun `domain rejects empty no dot bad chars and bad labels`() {
         val invalid = listOf(
             "",
@@ -34,7 +44,6 @@ class SoarConfigTest {
             "localhost",
             "tunnel .example.com",
             "tunnel/ex.example.com",
-            "example.com.",
             "-tunnel.example.com",
             "tunnel-.example.com",
             "tun_nel.example.com",
@@ -42,6 +51,13 @@ class SoarConfigTest {
             "a".repeat(42) + ".com",
         )
         for (domain in invalid) {
+            assertEquals("domain=$domain", SoarErrorMessages.SERVER_REQUIRED, config(domain = domain).validationError())
+        }
+    }
+
+    @Test
+    fun `loopback domains are rejected`() {
+        for (domain in listOf("127.0.0.1", "127.1.2.3", "0.0.0.0")) {
             assertEquals("domain=$domain", SoarErrorMessages.SERVER_REQUIRED, config(domain = domain).validationError())
         }
     }
@@ -93,20 +109,54 @@ class SoarConfigTest {
     }
 
     @Test
+    fun `resolvers with line breaks are rejected`() {
+        val withNewline = SoarConfig(
+            domain = "tunnel.example.com",
+            publicKey = key,
+            resolvers = listOf("8.8.8.8:53\n1.1.1.1:53"),
+        )
+        assertEquals(SoarErrorMessages.PROFILE_CORRUPT, withNewline.validationError())
+        val withCr = withNewline.copy(resolvers = listOf("8.8.8.8:53\r"))
+        assertEquals(SoarErrorMessages.PROFILE_CORRUPT, withCr.validationError())
+    }
+
+    @Test
     fun `fromJson parses soar profile and trims fields`() {
         val json = JSONObject()
             .put("type", "soar")
             .put("name", "My Soar")
-            .put("domain", "  vpn.example.com ")
+            .put("domain", "  vpn.example.com. ")
             .put("pubkey", "  $key  ")
             .put("resolvers", JSONArray().put("8.8.8.8:53").put("").put("  ").put("1.1.1.1:53"))
+            .put("soar", JSONObject().put("discovery", false).put("country", "ru"))
         val parsed = SoarConfig.fromJson(json)
         assertNotNull(parsed)
         assertEquals("My Soar", parsed!!.name)
         assertEquals("vpn.example.com", parsed.domain)
+        assertEquals("vpn.example.com", parsed.normalizedDomain())
         assertEquals(key, parsed.publicKey)
         assertEquals(listOf("8.8.8.8:53", "1.1.1.1:53"), parsed.resolvers)
+        val soar = parsed.soarSettings()
+        assertNotNull(soar)
+        assertFalse(soar!!.getBoolean("discovery"))
+        assertEquals("ru", soar.getString("country"))
         assertNull(parsed.validationError())
+    }
+
+    @Test
+    fun `fromJson falls back to tag for name`() {
+        val parsed = SoarConfig.fromJson(
+            JSONObject().put("type", "soar").put("tag", "Tagged").put("domain", "vpn.example.com").put("pubkey", key),
+        )
+        assertNotNull(parsed)
+        assertEquals("Tagged", parsed!!.name)
+    }
+
+    @Test
+    fun `fromJson ignores empty or non-object soar settings`() {
+        val base = JSONObject().put("type", "soar").put("domain", "vpn.example.com").put("pubkey", key)
+        assertNull(SoarConfig.fromJson(JSONObject(base.toString()).put("soar", JSONObject()))!!.soarSettings())
+        assertNull(SoarConfig.fromJson(JSONObject(base.toString()).put("soar", "text"))!!.soarSettings())
     }
 
     @Test
@@ -120,6 +170,7 @@ class SoarConfigTest {
         assertEquals("", minimal.domain)
         assertEquals("", minimal.publicKey)
         assertTrue(minimal.resolvers.isEmpty())
+        assertNull(minimal.soarSettings())
         assertEquals(SoarErrorMessages.SERVER_REQUIRED, minimal.validationError())
     }
 }

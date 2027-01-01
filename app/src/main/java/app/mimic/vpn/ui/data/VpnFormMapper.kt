@@ -687,12 +687,16 @@ object VpnFormMapper {
         .put("client_port", fields.clientPort)
         .put("diag_key", fields.diagKey)
 
-    private fun soarConfigJson(config: SoarConfig): JSONObject = JSONObject()
-        .put("type", "soar")
-        .put("name", config.name)
-        .put("domain", config.domain)
-        .put("pubkey", config.publicKey)
-        .put("resolvers", JSONArray().apply { config.resolvers.forEach { put(it) } })
+    private fun soarConfigJson(config: SoarConfig): JSONObject {
+        val json = JSONObject()
+            .put("type", "soar")
+            .put("name", config.name)
+            .put("domain", config.normalizedDomain())
+            .put("pubkey", config.publicKey)
+            .put("resolvers", JSONArray().apply { config.resolvers.forEach { put(it) } })
+        config.soarSettings()?.let { json.put("soar", JSONObject(it.toString())) }
+        return json
+    }
 
     private fun seedFromJson(json: JSONObject, protocol: Protocol): ProfileFormSeed {
         if (protocol == Protocol.SOAR) {

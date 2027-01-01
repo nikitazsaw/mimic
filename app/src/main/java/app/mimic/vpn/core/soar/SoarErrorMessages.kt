@@ -12,5 +12,8 @@ object SoarErrorMessages {
     const val KEY_INVALID = "Проверьте публичный ключ Soar"
     const val PROFILE_NOT_FOUND = "Профиль Soar не найден"
 
+    /** Ошибка ядра из строки вывода `Soar: ...` — как startupFailure референса. */
+    fun coreError(detail: String): String = "Ошибка Soar: $detail"
+
     fun processExited(code: Int): String = "Ядро Soar завершилось до готовности (код $code)"
 }
