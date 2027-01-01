@@ -24,6 +24,8 @@ import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Profile
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.rovs.RovsErrorMessages
+import app.mimic.vpn.core.tots.TotsErrorMessages
+import app.mimic.vpn.core.tots.TotsLinkException
 import app.mimic.vpn.core.tots.TotsLinkParser
 import app.mimic.vpn.core.update.UpdateChecker
 import app.mimic.vpn.core.update.UpdateInfo
@@ -38,6 +40,8 @@ import app.mimic.vpn.ui.data.ProfileConfig
 import app.mimic.vpn.ui.data.ProfileDetails
 import app.mimic.vpn.ui.data.RovsFormMapper
 import app.mimic.vpn.ui.data.RovsFormState
+import app.mimic.vpn.ui.data.TotsFormMapper
+import app.mimic.vpn.ui.data.TotsFormState
 import app.mimic.vpn.ui.data.VpnFormState
 import app.mimic.vpn.ui.data.VpnFormMapper
 import app.mimic.vpn.ui.model.HomeState
@@ -67,7 +71,20 @@ import java.util.Locale
 import java.util.UUID
 
 enum class AddTab { LINK, QR, MANUAL }
-enum class AddField { NAME, HOST, PORT, SECRET, HASHES, TURN_PORT }
+enum class AddField {
+    NAME,
+    HOST,
+    PORT,
+    SECRET,
+    HASHES,
+    TURN_PORT,
+    WEBRTC_PORT,
+    DEVICE_ID,
+    MTU,
+    TOTS_WB_CLIENT,
+    TOTS_WB_SERVER,
+    TOTS_MAX,
+}
 enum class LogFilter { ALL, INFO, WARN, ERROR }
 enum class BusyKind { ADDING, SAVING }
 
@@ -92,6 +109,7 @@ data class AddFormState(
     val fieldErrors: Map<AddField, String> = emptyMap(),
     val rovs: RovsFormState = RovsFormState(),
     val vpn: VpnFormState = VpnFormState(),
+    val tots: TotsFormState = TotsFormState(),
     val busy: Boolean = false,
     val busyKind: BusyKind? = null,
     val qrScanning: Boolean = false,
@@ -405,6 +423,12 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 null
             }
+            val totsSeed = if (TotsFormMapper.supports(profile.protocol)) {
+                TotsFormMapper.fromStoredConfig(profile.config, profile.protocol)
+            } else {
+                null
+            }
+            val maxBound = container.totsMaxBinding.groupId() != null
             updateLocal {
                 it.copy(
                     addForm = AddFormState(
@@ -414,24 +438,34 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                         name = profile.name,
                         protocol = profile.protocol,
                         host = rovsConfig?.host
+                            ?: totsSeed?.host?.takeIf { it.isNotBlank() }
                             ?: seed?.host?.takeIf { it.isNotBlank() }
                             ?: details.host,
                         port = rovsConfig?.peerPort?.toString()
+                            ?: totsSeed?.port?.takeIf { it.isNotBlank() }
                             ?: seed?.port?.takeIf { it.isNotBlank() }
                             ?: details.port,
-                        secret = rovsConfig?.password ?: seed?.secret ?: details.secret,
+                        secret = rovsConfig?.password ?: totsSeed?.secret
+                            ?: seed?.secret ?: details.secret,
                         rovs = rovsConfig?.let(RovsFormMapper::fromConfig) ?: RovsFormState(),
                         vpn = seed?.vpn ?: if (VpnFormMapper.supportsForm(profile.protocol)) {
                             VpnFormMapper.fromConfig(JSONObject(), profile.protocol)
                         } else {
                             VpnFormState()
                         },
+                        tots = totsSeed?.state
+                            ?: if (TotsFormMapper.supports(profile.protocol)) {
+                                TotsFormMapper.defaultState(profile.protocol, maxBound)
+                            } else {
+                                TotsFormState()
+                            },
                     ),
                     addProtocolSheetOpen = false,
                 )
             }
         } else {
             val defaultProto = defaultProtocol.value
+            val maxBound = container.totsMaxBinding.groupId() != null
             updateLocal {
                 it.copy(
                     addForm = AddFormState(
@@ -439,12 +473,18 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                         editingId = null,
                         tab = AddTab.LINK,
                         protocol = defaultProto,
-                        port = if (defaultProto == Protocol.ROVS) {
-                            RovsFormMapper.DEFAULT_PORT.toString()
-                        } else {
-                            ""
+                        port = when {
+                            defaultProto == Protocol.ROVS -> RovsFormMapper.DEFAULT_PORT.toString()
+                            TotsFormMapper.supports(defaultProto) ->
+                                TotsFormMapper.DEFAULT_TURN_PORT.toString()
+                            else -> ""
                         },
                         vpn = VpnFormMapper.fromConfig(JSONObject(), defaultProto),
+                        tots = if (TotsFormMapper.supports(defaultProto)) {
+                            TotsFormMapper.defaultState(defaultProto, maxBound)
+                        } else {
+                            TotsFormState()
+                        },
                     ),
                     addProtocolSheetOpen = false,
                 )
@@ -535,6 +575,21 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateTotsForm(transform: (TotsFormState) -> TotsFormState) {
+        val form = local.value.addForm
+        if (form.busy) return
+        updateLocal {
+            it.copy(
+                addForm = it.addForm.copy(
+                    tots = transform(it.addForm.tots),
+                    fieldErrors = it.addForm.fieldErrors -
+                        AddField.WEBRTC_PORT - AddField.DEVICE_ID - AddField.MTU -
+                        AddField.TOTS_WB_CLIENT - AddField.TOTS_WB_SERVER - AddField.TOTS_MAX,
+                ),
+            )
+        }
+    }
+
     fun pickAddProtocol(protocol: Protocol) {
         if (protocol == Protocol.JOREY) {
             updateLocal { it.copy(addProtocolSheetOpen = false) }
@@ -544,16 +599,24 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         updateLocal {
             val form = it.addForm
             val rovsPort = RovsFormMapper.DEFAULT_PORT.toString()
-            val port = if (protocol == Protocol.ROVS && (form.port.isBlank() || form.port == "443")) {
-                rovsPort
-            } else {
-                form.port
+            val totsProtocol = TotsFormMapper.supports(protocol)
+            val port = when {
+                protocol == Protocol.ROVS && (form.port.isBlank() || form.port == "443") -> rovsPort
+                totsProtocol && (form.port.isBlank() || form.port == "443") ->
+                    TotsFormMapper.DEFAULT_TURN_PORT.toString()
+                else -> form.port
             }
+            val maxBound = container.totsMaxBinding.groupId() != null
             it.copy(
                 addForm = form.copy(
                     protocol = protocol,
                     port = port,
                     vpn = VpnFormMapper.fromConfig(JSONObject(), protocol),
+                    tots = if (totsProtocol) {
+                        TotsFormMapper.defaultState(protocol, maxBound)
+                    } else {
+                        TotsFormState()
+                    },
                     fieldErrors = emptyMap(),
                 ),
                 addProtocolSheetOpen = false,
@@ -688,6 +751,17 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (form.protocol == Protocol.ROVS) {
             errors.putAll(RovsFormMapper.validate(form.host, form.port, form.secret, form.rovs))
+        } else if (TotsFormMapper.supports(form.protocol)) {
+            errors.putAll(
+                TotsFormMapper.validate(
+                    protocol = form.protocol,
+                    host = form.host,
+                    port = form.port,
+                    password = form.secret,
+                    state = form.tots,
+                    maxGroupId = container.totsMaxBinding.groupId(),
+                ),
+            )
         } else if (form.protocol == Protocol.SOAR) {
             val domain = form.host.trim()
             if (domain.isEmpty()) {
@@ -1147,6 +1221,19 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             config
+        } else if (TotsFormMapper.supports(protocol)) {
+            val config = canonicalTotsLink(raw)
+            if (config == null) {
+                val message = runCatching { TotsLinkParser.parse(raw) }
+                    .exceptionOrNull()?.message
+                    ?: app.getString(R.string.add_link_error)
+                updateLocal {
+                    it.copy(addForm = it.addForm.copy(linkError = message))
+                }
+                resetAddBusy()
+                return
+            }
+            config
         } else {
             raw.trim()
         }
@@ -1158,6 +1245,12 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             createdAt = System.currentTimeMillis(),
         )
         addProfileInternal(profile, app.getString(R.string.toast_profile_added, name))
+    }
+
+    private fun canonicalTotsLink(raw: String): String? = try {
+        TotsLinkParser.parse(raw).encodeUri()
+    } catch (e: TotsLinkException) {
+        null
     }
 
     private fun finishManual(form: AddFormState) {
@@ -1195,8 +1288,8 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Собирает Profile.config из формы: для RoVS — шифрованный JSON RovsConfig,
-     * для остальных протоколов — JSON ui.data.ProfileConfig. При ошибке шифрования
-     * показывает сообщение и возвращает null.
+     * для ToTS — каноническая ссылка `tots://`, для остальных протоколов —
+     * JSON ui.data.ProfileConfig. При ошибке показывает сообщение и возвращает null.
      */
     private fun buildConfigForForm(form: AddFormState, existing: Profile?): String? {
         val host = form.host.trim()
@@ -1223,6 +1316,28 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             return stored
         }
         val sameProtocol = existing != null && existing.protocol == form.protocol
+        if (TotsFormMapper.supports(form.protocol)) {
+            val base = if (sameProtocol) existing?.config?.let { TotsLinkParser.parseOrNull(it) } else null
+            return try {
+                TotsFormMapper.buildLink(
+                    protocol = form.protocol,
+                    host = host,
+                    turnPort = port,
+                    password = form.secret,
+                    state = form.tots,
+                    base = base,
+                )
+            } catch (e: TotsLinkException) {
+                logs.log(
+                    "store",
+                    "Не удалось собрать ссылку ToTS: ${e.message}",
+                    LogLevel.WARN,
+                )
+                resetAddBusy()
+                showToast(e.message ?: TotsErrorMessages.LINK_SCHEME)
+                return null
+            }
+        }
         val oldDetails = existing?.let(::details)
         val secret = form.secret.ifBlank { oldDetails?.secret.orEmpty() }
         val note = if (secret.isNotBlank()) app.getString(R.string.profile_note_has_password) else ""
@@ -1466,10 +1581,6 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         const val ADD_DELAY_MS = 750L
         const val QR_DELAY_MS = 950L
         const val PROGRESS_UPDATE_MS = 120L
-        val PRESERVED_CONFIG_PROTOCOLS = setOf(
-            Protocol.JOREY,
-            Protocol.TOTS_VB_CHAT,
-            Protocol.TOTS_VK_WORKSPACE_MAX,
-        )
+        val PRESERVED_CONFIG_PROTOCOLS = setOf(Protocol.JOREY)
     }
 }

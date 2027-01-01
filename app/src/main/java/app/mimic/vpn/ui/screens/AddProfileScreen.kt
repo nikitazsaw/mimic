@@ -88,6 +88,8 @@ import app.mimic.vpn.ui.components.Spinner
 import app.mimic.vpn.ui.components.rememberPressScale
 import app.mimic.vpn.ui.components.rememberReducedMotion
 import app.mimic.vpn.ui.data.RovsFormState
+import app.mimic.vpn.ui.data.TotsFormMapper
+import app.mimic.vpn.ui.data.TotsFormState
 import app.mimic.vpn.ui.data.VpnFormState
 import app.mimic.vpn.ui.data.VpnFormMapper
 import app.mimic.vpn.ui.model.ui
@@ -111,6 +113,9 @@ fun AddProfileScreen(
     onToggleSecret: () -> Unit,
     onRovsChange: ((RovsFormState) -> RovsFormState) -> Unit,
     onVpnChange: ((VpnFormState) -> VpnFormState) -> Unit,
+    onTotsChange: ((TotsFormState) -> TotsFormState) -> Unit,
+    onOpenMaxBinding: () -> Unit,
+    onOpenWbLogin: () -> Unit,
     onOpenProtocolSheet: () -> Unit,
     onSubmitManual: () -> Unit,
 ) {
@@ -182,6 +187,8 @@ fun AddProfileScreen(
             )
             AddTab.MANUAL -> ManualTab(
                 form = form,
+                maxGroupId = uiState.totsMaxGroupId,
+                wbSessionUserId = uiState.totsWbSessionUserId,
                 onNameChange = onNameChange,
                 onHostChange = onHostChange,
                 onPortChange = onPortChange,
@@ -189,6 +196,9 @@ fun AddProfileScreen(
                 onToggleSecret = onToggleSecret,
                 onRovsChange = onRovsChange,
                 onVpnChange = onVpnChange,
+                onTotsChange = onTotsChange,
+                onOpenMaxBinding = onOpenMaxBinding,
+                onOpenWbLogin = onOpenWbLogin,
                 onOpenProtocolSheet = onOpenProtocolSheet,
                 onSubmitManual = onSubmitManual,
             )
@@ -445,6 +455,8 @@ private fun QrCorners(modifier: Modifier = Modifier) {
 @Composable
 private fun ManualTab(
     form: AddFormState,
+    maxGroupId: String?,
+    wbSessionUserId: String?,
     onNameChange: (String) -> Unit,
     onHostChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
@@ -452,11 +464,15 @@ private fun ManualTab(
     onToggleSecret: () -> Unit,
     onRovsChange: ((RovsFormState) -> RovsFormState) -> Unit,
     onVpnChange: ((VpnFormState) -> VpnFormState) -> Unit,
+    onTotsChange: ((TotsFormState) -> TotsFormState) -> Unit,
+    onOpenMaxBinding: () -> Unit,
+    onOpenWbLogin: () -> Unit,
     onOpenProtocolSheet: () -> Unit,
     onSubmitManual: () -> Unit,
 ) {
     val c = mimicColors()
     val errors = form.fieldErrors
+    val isTots = TotsFormMapper.supports(form.protocol)
     val submitLabel = when {
         form.busy && form.busyKind == BusyKind.SAVING -> stringResource(R.string.add_saving)
         form.busy -> stringResource(R.string.add_submitting)
@@ -513,7 +529,9 @@ private fun ManualTab(
                 MimicTextField(
                     value = form.host,
                     onValueChange = onHostChange,
-                    placeholder = stringResource(R.string.add_field_host_hint),
+                    placeholder = stringResource(
+                        if (isTots) R.string.add_tots_peer_hint else R.string.add_field_host_hint,
+                    ),
                     isError = errors.containsKey(AddField.HOST),
                     enabled = !form.busy,
                     keyboardOptions = KeyboardOptions(
@@ -531,12 +549,21 @@ private fun ManualTab(
                     modifier = Modifier.width(102.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FieldLabel(stringResource(R.string.add_field_port_label), required = true)
+                    FieldLabel(
+                        stringResource(
+                            if (isTots) R.string.add_tots_turn_port_label else R.string.add_field_port_label,
+                        ),
+                        required = true,
+                    )
                     MimicTextField(
                         value = form.port,
                         onValueChange = onPortChange,
                         placeholder = stringResource(
-                            if (form.protocol == Protocol.ROVS) R.string.add_rovs_port_hint else R.string.add_field_port_hint,
+                            when {
+                                isTots -> R.string.add_tots_turn_port_hint
+                                form.protocol == Protocol.ROVS -> R.string.add_rovs_port_hint
+                                else -> R.string.add_field_port_hint
+                            },
                         ),
                         isError = errors.containsKey(AddField.PORT),
                         enabled = !form.busy,
@@ -557,6 +584,19 @@ private fun ManualTab(
                 onSecretChange = onSecretChange,
                 onToggleSecret = onToggleSecret,
                 onRovsChange = onRovsChange,
+                onSubmit = onSubmitManual,
+            )
+        } else if (TotsFormMapper.supports(form.protocol)) {
+            TotsFormSection(
+                protocol = form.protocol,
+                form = form,
+                maxGroupId = maxGroupId,
+                wbSessionUserId = wbSessionUserId,
+                onSecretChange = onSecretChange,
+                onToggleSecret = onToggleSecret,
+                onTotsChange = onTotsChange,
+                onOpenMaxBinding = onOpenMaxBinding,
+                onOpenWbLogin = onOpenWbLogin,
                 onSubmit = onSubmitManual,
             )
         } else if (VpnFormMapper.supportsForm(form.protocol)) {

@@ -8,6 +8,7 @@ import app.mimic.vpn.core.qwdtt.QwdttLink
 import app.mimic.vpn.core.rovs.RovsLink
 import app.mimic.vpn.core.rovs.RovsLinkParser
 import app.mimic.vpn.core.soar.SoarLink
+import app.mimic.vpn.core.tots.TotsErrorMessages
 import app.mimic.vpn.core.tots.TotsLinkException
 import app.mimic.vpn.core.tots.TotsLinkParser
 import app.mimic.vpn.core.wdtt.WdttLink
@@ -69,12 +70,11 @@ object LinkParser {
             } catch (e: TotsLinkException) {
                 return LinkParseResult.Invalid(e.message)
             }
-            protocol = if ("wb-chat" in link.providers) {
-                Protocol.TOTS_VB_CHAT
-            } else if ("vk-workspace" in link.providers || "max" in link.providers) {
-                Protocol.TOTS_VK_WORKSPACE_MAX
-            } else {
-                protocol
+            protocol = when {
+                "wb-chat" in link.providers -> Protocol.TOTS_VB_CHAT
+                "vk-workspace" in link.providers || "max" in link.providers ->
+                    Protocol.TOTS_VK_WORKSPACE_MAX
+                else -> return LinkParseResult.Invalid(TotsErrorMessages.LINK_UNSUPPORTED_PROVIDER)
             }
             val params = queryParams(text)
             val totsName = params?.get("name") ?: params?.get("title")

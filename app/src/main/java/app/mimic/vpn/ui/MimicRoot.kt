@@ -168,8 +168,14 @@ private fun MimicRootContent(
         viewModel.events.collect { event ->
             when (event) {
                 MimicEvent.NavigateToProfiles -> navigateToProfiles()
-                is MimicEvent.OpenWbLogin -> navController.navigate("tots-wb/${Uri.encode(event.profileId)}")
-                is MimicEvent.OpenMaxBind -> navController.navigate("tots-max/${Uri.encode(event.profileId)}")
+                is MimicEvent.OpenWbLogin -> {
+                    val id = event.profileId
+                    navController.navigate(if (id.isEmpty()) "tots-wb" else "tots-wb/${Uri.encode(id)}")
+                }
+                is MimicEvent.OpenMaxBind -> {
+                    val id = event.profileId
+                    navController.navigate(if (id.isEmpty()) "tots-max" else "tots-max/${Uri.encode(id)}")
+                }
             }
         }
     }
@@ -317,6 +323,13 @@ private fun MimicRootContent(
                         onToggleSecret = viewModel::toggleAddSecretVisible,
                         onRovsChange = viewModel::updateRovsForm,
                         onVpnChange = viewModel::updateVpnForm,
+                        onTotsChange = viewModel::updateTotsForm,
+                        onOpenMaxBinding = {
+                            viewModel.openMaxBinding(uiState.addForm.editingId.orEmpty())
+                        },
+                        onOpenWbLogin = {
+                            viewModel.openWbLogin(uiState.addForm.editingId.orEmpty())
+                        },
                         onOpenProtocolSheet = viewModel::openAddProtocolSheet,
                         onSubmitManual = viewModel::submitManual,
                     )
@@ -331,8 +344,11 @@ private fun MimicRootContent(
                     ),
                 ) { entry ->
                     val profileId = entry.arguments?.getString("profileId")?.takeIf { it.isNotEmpty() }
+                    val formUserId = uiState.addForm
+                        .takeIf { it.sessionActive && it.editingId == profileId }
+                        ?.tots?.wbClientUserId?.trim()?.takeIf { it.isNotEmpty() }
                     WbChatLoginScreen(
-                        expectedUserId = viewModel.wbClientUserIdFor(profileId),
+                        expectedUserId = formUserId ?: viewModel.wbClientUserIdFor(profileId),
                         onBack = { navController.popBackStack() },
                         onSaved = { userId -> viewModel.onWbSessionSaved(userId) },
                     )

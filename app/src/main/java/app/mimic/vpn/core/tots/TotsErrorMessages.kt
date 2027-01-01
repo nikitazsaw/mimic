@@ -13,6 +13,8 @@ object TotsErrorMessages {
     const val LINK_DEVICE_ID = "В ссылке ToTS некорректный device_id (нужен UUID)"
     const val LINK_PROVIDER = "В ссылке ToTS неизвестный провайдер"
     const val LINK_PROVIDER_DATA = "В ссылке ToTS поле provider_data должно быть объектом"
+    const val LINK_UNSUPPORTED_PROVIDER =
+        "Ссылка ToTS не содержит провайдеров ВБ Чата, VK Workspace или MAX"
 
     fun missingPrimaryProvider(provider: String): String =
         "В ссылке ToTS нет данных основного провайдера $provider"
@@ -29,6 +31,19 @@ object TotsErrorMessages {
     const val MAX_BINDING_INVALID = "Привязка MAX повреждена — привяжите группу заново"
     const val WEIGHTS_SUM = "Сумма долей провайдеров должна быть 100"
     const val WEIGHTS_PROVIDER = "Доли указаны для провайдера, которого нет в ссылке"
+
+    const val FORM_PEER_REQUIRED = "Укажите сервер"
+    const val FORM_PEER_SPACES = "Адрес не должен содержать пробелы"
+    const val FORM_PORT_REQUIRED = "Укажите порт TURN"
+    const val FORM_PORT_RANGE = "Порт от 1 до 65535"
+    const val FORM_PASSWORD_REQUIRED = "Укажите пароль подключения"
+    const val FORM_PASSWORD_SHORT = "Пароль должен быть не короче 8 символов"
+    const val FORM_WEBRTC_PORT = "Порт WebRTC от 1 до 65535"
+    const val FORM_DEVICE_ID = "Укажите device_id (UUID)"
+    const val FORM_MTU = "MTU должен быть в диапазоне 576..1400"
+    const val FORM_WB_CLIENT = "Укажите ID аккаунта клиента ВБ Чата"
+    const val FORM_WB_SERVER = "Укажите ID аккаунта сервера ВБ Чата"
+    const val FORM_WB_SAME = "ID аккаунта клиента и сервера должны отличаться"
 
     const val WB_SESSION_MISSING =
         "Нет сессии ВБ Чата: войдите в ВБ Чат под аккаунтом клиента или импортируйте session.wb-session"

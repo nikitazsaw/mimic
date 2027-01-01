@@ -162,7 +162,7 @@
     <string name="add_link_error">Не удалось распознать ссылку. Проверьте формат и попробуйте снова.</string>
     <string name="add_link_hint_prefix">"Mimic распознает протокол сам. Поддерживаются ссылки "</string>
     <string name="add_protocol_jorey_link_only">Jorey добавляется по ссылке jorey://</string>
-    <string name="add_link_hint_schemes">wdtt://, qwdtt://, mrtt://, rovs://, soar://, jorey://</string>
+    <string name="add_link_hint_schemes">wdtt://, qwdtt://, mrtt://, rovs://, soar://, jorey://, tots://</string>
     <string name="add_link_hint_and">" и "</string>
     <string name="add_link_hint_last">mimic://</string>
     <string name="add_link_hint_dot">.</string>
@@ -413,6 +413,31 @@
     <string name="tots_max_toast_bound">MAX привязан: группа %1$s</string>
     <string name="tots_max_toast_unbound">Привязка MAX удалена</string>
     <string name="tots_max_action">Привязать MAX</string>
+    <string name="add_tots_password_label">Пароль подключения</string>
+    <string name="add_tots_turn_port_label">Порт TURN</string>
+    <string name="add_tots_turn_port_hint">7801</string>
+    <string name="add_tots_peer_hint">203.0.113.10</string>
+    <string name="add_tots_webrtc_port_label">Порт WebRTC</string>
+    <string name="add_tots_webrtc_port_hint">7800</string>
+    <string name="add_tots_mtu_label">MTU</string>
+    <string name="add_tots_mtu_hint">1200</string>
+    <string name="add_tots_device_id_label">Device ID (UUID)</string>
+    <string name="add_tots_device_id_hint">xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</string>
+    <string name="add_tots_device_id_help">Виртуальный IP вычисляется из device_id.</string>
+    <string name="add_tots_mode_label">Провайдеры</string>
+    <string name="add_tots_mode_workspace">Workspace</string>
+    <string name="add_tots_mode_workspace_max">Workspace+MAX</string>
+    <string name="add_tots_mode_max">MAX</string>
+    <string name="add_tots_mode_hint_workspace">Только VK Workspace: привязка MAX не нужна.</string>
+    <string name="add_tots_mode_hint_workspace_max">VK Workspace и MAX: нужна привязка MAX.</string>
+    <string name="add_tots_mode_hint_max">Только MAX: нужна привязка MAX.</string>
+    <string name="add_tots_max_label">Привязка MAX</string>
+    <string name="add_tots_wb_client_label">ID аккаунта клиента</string>
+    <string name="add_tots_wb_client_hint">wb-client-…</string>
+    <string name="add_tots_wb_server_label">ID аккаунта сервера</string>
+    <string name="add_tots_wb_server_hint">wb-server-…</string>
+    <string name="add_tots_wb_hint">ID аккаунтов выдаёт ссылка tots://.</string>
+    <string name="add_tots_wb_no_session">Сессия ВБ Чата не сохранена</string>
 
     <!-- Экран профиля qWDTT/WDTT/CSQTT/Soar: поля из референсных скриншотов. -->
     <string name="add_vpn_raw_port_label">Порт RAW</string>
