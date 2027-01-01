@@ -18,7 +18,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.MessageDigest
 import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class VpnFormMapperTest {
 
@@ -309,7 +313,7 @@ class VpnFormMapperTest {
         assertEquals("tok123", config.vkAccessToken)
         assertEquals("2.6.0", config.version)
         assertEquals(listOf("abcdef0123456789"), config.hashes)
-        assertEquals("tcp", config.turnTransport)
+        assertEquals("tcp_tls", config.turnTransport)
     }
 
     @Test
@@ -418,5 +422,402 @@ class VpnFormMapperTest {
         assertTrue(restored.vpn.turnTcp)
         assertTrue(restored.vpn.rtMasque)
         assertTrue(restored.vpn.rtMasqueBootstrap)
+    }
+
+    private fun csqttEncryptedLink(query: String): String {
+        val key = SecretKeySpec(
+            MessageDigest.getInstance("SHA-256").digest("csqtt-chiper-key".toByteArray(Charsets.UTF_8)),
+            "AES",
+        )
+        val iv = ByteArray(12) { (it + 1).toByte() }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        val sealed = iv + cipher.doFinal(("csqtt://connect?$query").toByteArray(Charsets.UTF_8))
+        return "csqtt://" + Base64.getUrlEncoder().withoutPadding().encodeToString(sealed)
+    }
+
+    @Test
+    fun formDefaultsMatchReference() {
+        val qwdtt = VpnFormMapper.fromConfig(JSONObject(), Protocol.QWDTT)
+        assertEquals(VpnTurnSource.TEAMS, qwdtt.turnSource)
+        assertEquals("wg", qwdtt.mode)
+        assertTrue(qwdtt.turnTcp)
+        assertEquals("56003", qwdtt.rawPort)
+        assertEquals("56001", qwdtt.wgPort)
+        assertEquals("9000", qwdtt.localPort)
+        assertEquals("56002", qwdtt.directPort)
+        assertEquals(9, qwdtt.workers)
+        assertEquals("audio", qwdtt.obfs)
+        assertEquals("manual", qwdtt.hashSource)
+
+        val wdtt = VpnFormMapper.fromConfig(JSONObject(), Protocol.WDTT)
+        assertEquals(VpnTurnSource.TEAMS, wdtt.turnSource)
+        assertFalse(wdtt.turnTcp)
+        assertEquals("56001", wdtt.wgPort)
+        assertEquals("9000", wdtt.localPort)
+        assertEquals(9, wdtt.workers)
+        assertEquals("ya.ru", wdtt.turnSni)
+
+        val csqtt = VpnFormMapper.fromConfig(JSONObject(), Protocol.CSQTT)
+        assertEquals(10, csqtt.workers)
+        assertFalse(csqtt.turnTcp)
+        assertEquals("unified", csqtt.obfs)
+        assertEquals(VpnTurnSource.TEAMS, csqtt.turnSource)
+
+        val mrtt = VpnFormMapper.fromConfig(JSONObject(), Protocol.MRTT)
+        assertEquals(9, mrtt.workers)
+        assertFalse(mrtt.turnTcp)
+    }
+
+    @Test
+    fun manualConfigsWriteReferenceDefaults() {
+        val qwdttBuilt = VpnFormMapper.buildConfig(
+            protocol = Protocol.QWDTT,
+            name = "Home",
+            host = "vpn.example.com",
+            port = "56000",
+            secret = "pw",
+            vpn = VpnFormMapper.fromConfig(JSONObject(), Protocol.QWDTT),
+        )
+        assertEquals("wg", qwdttBuilt.getString("mode"))
+        assertEquals(56003, qwdttBuilt.getInt("raw_port"))
+        assertEquals(56001, qwdttBuilt.getInt("wg_port"))
+        assertEquals(9000, qwdttBuilt.getInt("local_port"))
+        assertEquals(56002, qwdttBuilt.getInt("direct_port"))
+        assertEquals(9, qwdttBuilt.getInt("workers"))
+        assertEquals("audio", qwdttBuilt.getString("obfs"))
+        assertEquals("manual", qwdttBuilt.getString("hash_source"))
+        assertTrue(qwdttBuilt.getBoolean("turn_tcp"))
+        assertTrue(qwdttBuilt.getBoolean("teams"))
+        assertEquals("teams", qwdttBuilt.getString("turn_source"))
+        val qwdtt = QwdttConfig.fromJson(qwdttBuilt)
+        assertNotNull(qwdtt)
+        qwdtt!!
+        assertNull(qwdtt.validationError())
+        assertEquals("wg", qwdtt.mode)
+        assertEquals(56003, qwdtt.rawPort)
+        assertEquals(56002, qwdtt.directPort)
+        assertTrue(qwdtt.turnTcp)
+        assertTrue(qwdtt.teams)
+        assertTrue(qwdtt.hashes.isEmpty())
+
+        val csqttBuilt = VpnFormMapper.buildConfig(
+            protocol = Protocol.CSQTT,
+            name = "CS",
+            host = "vpn.example.com",
+            port = "46000",
+            secret = "pw",
+            vpn = VpnFormMapper.fromConfig(JSONObject(), Protocol.CSQTT),
+        )
+        assertEquals(10, csqttBuilt.getInt("workers"))
+        assertEquals("2.5.0", csqttBuilt.getString("csqtt_version"))
+        assertEquals("unified", csqttBuilt.getString("obfs"))
+        assertEquals("udp", csqttBuilt.getString("turn_transport"))
+        assertEquals("auto", csqttBuilt.getString("srtp_mode"))
+        assertTrue(csqttBuilt.getBoolean("teams"))
+        assertEquals("teams", csqttBuilt.getString("turn_source"))
+        val csqtt = CsqttConfig.fromJson(csqttBuilt)
+        assertNotNull(csqtt)
+        csqtt!!
+        assertNull(csqtt.validationError())
+        assertEquals(10, csqtt.workers)
+        assertEquals("2.5.0", csqtt.version)
+        assertEquals("unified", csqtt.obfuscation)
+        assertEquals("udp", csqtt.turnTransport)
+        assertEquals("auto", csqtt.srtpMode)
+        assertTrue(csqtt.hashes.isEmpty())
+
+        val mrttBuilt = VpnFormMapper.buildConfig(
+            protocol = Protocol.MRTT,
+            name = "MR",
+            host = "mrtt.example.com",
+            port = "46000",
+            secret = "pw",
+            vpn = VpnFormMapper.fromConfig(JSONObject(), Protocol.MRTT),
+        )
+        assertEquals(9, mrttBuilt.getInt("workers"))
+        assertEquals("udp", mrttBuilt.getString("turn_transport"))
+        assertEquals("auto", mrttBuilt.getString("srtp_mode"))
+        assertEquals("teams", mrttBuilt.getString("provider"))
+        assertEquals("teams", mrttBuilt.getString("turn_source"))
+        val mrtt = MrttConfig.fromJson(mrttBuilt)
+        assertNotNull(mrtt)
+        mrtt!!
+        assertEquals(9, mrtt.workers)
+        assertEquals("udp", mrtt.turnTransport)
+        assertEquals("auto", mrtt.srtpMode)
+        assertEquals("teams", mrtt.provider)
+
+        val wdttBuilt = VpnFormMapper.buildConfig(
+            protocol = Protocol.WDTT,
+            name = "W",
+            host = "wdtt.example.com",
+            port = "56000",
+            secret = "pw",
+            vpn = VpnFormMapper.fromConfig(JSONObject(), Protocol.WDTT),
+        )
+        val wdtt = WdttConfig.fromJson(wdttBuilt)
+        assertNotNull(wdtt)
+        wdtt!!
+        assertNull(wdtt.validationError())
+        assertEquals(9, wdtt.workers)
+        assertEquals(56001, wdtt.wgPort)
+        assertEquals(9000, wdtt.localPort)
+        assertTrue(wdtt.teams)
+        assertTrue(wdttBuilt.getBoolean("teams"))
+        assertEquals("teams", wdttBuilt.getString("turn_source"))
+    }
+
+    @Test
+    fun manualQwdttConfigRoundTripsThroughStoredConfig() {
+        val vpn = VpnFormMapper.fromConfig(JSONObject(), Protocol.QWDTT)
+            .copy(workers = 27, rawPort = "46003", turnTcp = false)
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.QWDTT,
+            name = "Home",
+            host = "vpn.example.com",
+            port = "56000",
+            secret = "pw",
+            vpn = vpn,
+        ).toString()
+        val restored = VpnFormMapper.fromStoredConfig(built, Protocol.QWDTT)
+        assertNotNull(restored)
+        restored!!
+        assertEquals(vpn, restored.vpn)
+    }
+
+    @Test
+    fun qwdttLinkRoundTripKeepsModePortsHashSourceAndTeams() {
+        val link = "qwdtt://config?peer=203.0.113.7:56000&pass=s3cret&name=Home" +
+            "&mode=raw&raw=46003&direct=46002&hash_source=auto&teams=0&turn_transport=udp&obfs=video"
+        val seed = VpnFormMapper.fromLink(link, Protocol.QWDTT)
+        assertNotNull(seed)
+        seed!!
+        assertEquals("203.0.113.7", seed.host)
+        assertEquals("56000", seed.port)
+        assertEquals("s3cret", seed.secret)
+        assertEquals("46003", seed.vpn.rawPort)
+        assertEquals("46002", seed.vpn.directPort)
+        assertEquals("raw", seed.vpn.mode)
+        assertEquals("auto", seed.vpn.hashSource)
+        assertEquals("video", seed.vpn.obfs)
+        assertEquals(VpnTurnSource.VK, seed.vpn.turnSource)
+        assertFalse(seed.vpn.turnTcp)
+        assertEquals("56001", seed.vpn.wgPort)
+        assertEquals("9000", seed.vpn.localPort)
+        assertEquals(9, seed.vpn.workers)
+
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.QWDTT,
+            name = "Home",
+            host = seed.host,
+            port = seed.port,
+            secret = seed.secret,
+            vpn = seed.vpn,
+            existingConfig = link,
+        )
+        assertEquals("vk", built.getString("turn_source"))
+        assertFalse(built.getBoolean("teams"))
+        val config = QwdttConfig.fromJson(built)
+        assertNotNull(config)
+        config!!
+        assertNull(config.validationError())
+        assertEquals("raw", config.mode)
+        assertEquals(46003, config.rawPort)
+        assertEquals(46002, config.directPort)
+        assertEquals("auto", config.hashSource)
+        assertFalse(config.teams)
+        assertFalse(config.turnTcp)
+        assertEquals("video", config.obfuscation)
+
+        val restored = VpnFormMapper.fromStoredConfig(built.toString(), Protocol.QWDTT)
+        assertNotNull(restored)
+        assertEquals(seed.vpn, restored!!.vpn)
+    }
+
+    @Test
+    fun qwdttTeamsLinkKeepsEmptyHashesAndWritesTeamsFlag() {
+        val link = "qwdtt://config?peer=203.0.113.7:56000&pass=s3cret&teams=1&mode=wg"
+        val seed = VpnFormMapper.fromLink(link, Protocol.QWDTT)
+        assertNotNull(seed)
+        seed!!
+        assertEquals(VpnTurnSource.TEAMS, seed.vpn.turnSource)
+        assertEquals("wg", seed.vpn.mode)
+        assertTrue(seed.vpn.turnTcp)
+
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.QWDTT,
+            name = "Home",
+            host = seed.host,
+            port = seed.port,
+            secret = seed.secret,
+            vpn = seed.vpn,
+            existingConfig = link,
+        )
+        assertTrue(built.getBoolean("teams"))
+        assertEquals("teams", built.getString("turn_source"))
+        val config = QwdttConfig.fromJson(built)
+        assertNotNull(config)
+        config!!
+        assertNull(config.validationError())
+        assertTrue(config.teams)
+        assertTrue(config.hashes.isEmpty())
+        assertTrue(config.turnTcp)
+        assertEquals(56003, config.rawPort)
+        assertEquals(56002, config.directPort)
+    }
+
+    @Test
+    fun wdttLinkRoundTripKeepsModePortsHashSourceAndTeams() {
+        val link = "wdtt://connect?v=1&host=fi.example&dtls=56000&wg=56001&local=9000&password=pw" +
+            "&hashes=abc123def4567890&mode=raw&raw_port=56009&direct=56008&hash_source=auto&teams=1"
+        val seed = VpnFormMapper.fromLink(link, Protocol.WDTT)
+        assertNotNull(seed)
+        seed!!
+        assertEquals("raw", seed.vpn.mode)
+        assertEquals("56009", seed.vpn.rawPort)
+        assertEquals("56008", seed.vpn.directPort)
+        assertEquals("auto", seed.vpn.hashSource)
+        assertEquals(VpnTurnSource.TEAMS, seed.vpn.turnSource)
+        assertEquals(9, seed.vpn.workers)
+
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.WDTT,
+            name = "Home",
+            host = seed.host,
+            port = seed.port,
+            secret = seed.secret,
+            vpn = seed.vpn,
+            existingConfig = link,
+        )
+        assertEquals("raw", built.getString("mode"))
+        assertEquals(56009, built.getInt("raw_port"))
+        assertEquals(56008, built.getInt("direct_port"))
+        assertEquals("auto", built.getString("hash_source"))
+        assertTrue(built.getBoolean("teams"))
+        assertEquals("teams", built.getString("turn_source"))
+        val config = WdttConfig.fromJson(built)
+        assertNotNull(config)
+        config!!
+        assertNull(config.validationError())
+        assertEquals(9, config.workers)
+        assertEquals(56001, config.wgPort)
+        assertEquals(9000, config.localPort)
+        assertTrue(config.teams)
+
+        val restored = VpnFormMapper.fromStoredConfig(built.toString(), Protocol.WDTT)
+        assertNotNull(restored)
+        assertEquals(seed.vpn, restored!!.vpn)
+    }
+
+    @Test
+    fun csqttTeamsLinkKeepsEmptyHashesAndWritesTeamsFlag() {
+        val link = "csqtt://connect?v=2&host=vpn.example.com&peer=46000&password=pw&teams=1" +
+            "&csqtt_version=2.5.0&turn_transport=tcp&mode=raw&raw_port=46003&direct=46002&hash_source=auto"
+        val seed = VpnFormMapper.fromLink(link, Protocol.CSQTT)
+        assertNotNull(seed)
+        seed!!
+        assertEquals(VpnTurnSource.TEAMS, seed.vpn.turnSource)
+        assertTrue(seed.vpn.turnTcp)
+        assertEquals("raw", seed.vpn.mode)
+        assertEquals("46003", seed.vpn.rawPort)
+        assertEquals("46002", seed.vpn.directPort)
+
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.CSQTT,
+            name = "CS",
+            host = seed.host,
+            port = seed.port,
+            secret = seed.secret,
+            vpn = seed.vpn,
+            existingConfig = link,
+        )
+        assertTrue(built.getBoolean("teams"))
+        assertEquals("teams", built.getString("turn_source"))
+        assertEquals("tcp_tls", built.getString("turn_transport"))
+        assertTrue(built.getBoolean("turn_tcp"))
+        assertEquals("raw", built.getString("mode"))
+        assertEquals(46003, built.getInt("raw_port"))
+        assertEquals(46002, built.getInt("direct_port"))
+        assertEquals("auto", built.getString("hash_source"))
+        assertEquals("2.5.0", built.getString("csqtt_version"))
+        assertEquals("unified", built.getString("obfs"))
+        assertEquals("auto", built.getString("srtp_mode"))
+        assertEquals(10, built.getInt("workers"))
+        val config = CsqttConfig.fromJson(built)
+        assertNotNull(config)
+        config!!
+        assertNull(config.validationError())
+        assertTrue(config.hashes.isEmpty())
+        assertEquals("tcp_tls", config.turnTransport)
+        assertEquals("2.5.0", config.version)
+        assertEquals("unified", config.obfuscation)
+        assertEquals("auto", config.srtpMode)
+    }
+
+    @Test
+    fun encryptedCsqttLinkKeepsTeamsAndTransport() {
+        val link = csqttEncryptedLink(
+            "v=2&host=vpn.example.com&peer=46000&password=pw&csqtt_version=2.5.0&teams=1&turn_transport=udp",
+        )
+        val seed = VpnFormMapper.fromLink(link, Protocol.CSQTT)
+        assertNotNull(seed)
+        seed!!
+        assertEquals(VpnTurnSource.TEAMS, seed.vpn.turnSource)
+        assertFalse(seed.vpn.turnTcp)
+
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.CSQTT,
+            name = "CS",
+            host = seed.host,
+            port = seed.port,
+            secret = seed.secret,
+            vpn = seed.vpn,
+            existingConfig = link,
+        )
+        assertTrue(built.getBoolean("teams"))
+        assertEquals("teams", built.getString("turn_source"))
+        assertEquals("udp", built.getString("turn_transport"))
+        assertEquals("2.5.0", built.getString("csqtt_version"))
+        val config = CsqttConfig.fromJson(built)
+        assertNotNull(config)
+        config!!
+        assertNull(config.validationError())
+        assertEquals("udp", config.turnTransport)
+    }
+
+    @Test
+    fun mrttLinkKeepsTeamsAndTransport() {
+        val link = "mrtt://" + MrttLink.encrypt(
+            "v=2&name=MR&host=mrtt.example.com&peer=46000&password=pw&teams=1&turn_transport=tcp&srtp_mode=wrap",
+        )
+        val seed = VpnFormMapper.fromLink(link, Protocol.MRTT)
+        assertNotNull(seed)
+        seed!!
+        assertEquals(VpnTurnSource.TEAMS, seed.vpn.turnSource)
+        assertTrue(seed.vpn.turnTcp)
+        assertEquals(9, seed.vpn.workers)
+
+        val built = VpnFormMapper.buildConfig(
+            protocol = Protocol.MRTT,
+            name = "MR",
+            host = seed.host,
+            port = seed.port,
+            secret = seed.secret,
+            vpn = seed.vpn,
+            existingConfig = link,
+        )
+        assertEquals("teams", built.getString("provider"))
+        assertEquals("teams", built.getString("turn_source"))
+        assertEquals("tcp", built.getString("turn_transport"))
+        assertEquals("wrap", built.getString("srtp_mode"))
+        assertEquals(9, built.getInt("workers"))
+        val config = MrttConfig.fromJson(built)
+        assertNotNull(config)
+        config!!
+        assertEquals("teams", config.provider)
+        assertEquals("tcp", config.turnTransport)
+        assertEquals("wrap", config.srtpMode)
+        assertEquals(9, config.workers)
     }
 }
