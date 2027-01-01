@@ -96,7 +96,7 @@ data class TunConfig(
         const val DEFAULT_IPV6_PREFIX_LENGTH = 96
 
         const val ROVS_SESSION = "Mimic · RoVS"
-        const val ROVS_MTU = 1040
+        const val ROVS_MTU = 1500
         const val TOTS_SESSION = "Mimic · ToTS"
         const val JOREY_SESSION = "Mimic · Jorey"
         const val JOREY_MTU = 1400
@@ -115,17 +115,17 @@ data class TunConfig(
             routes = listOf(TunRoute(IPV4_ANY, 0)),
         )
 
-        fun rovs(tunConf: TunConf): TunConfig = TunConfig(
-            sessionName = ROVS_SESSION,
-            mtu = ROVS_MTU,
-            address = tunConf.ip,
-            prefixLength = 32,
-            dnsServers = listOf(tunConf.dns),
-            routes = listOf(
-                TunRoute(IPV4_ANY, 0),
-                TunRoute(tunConf.dns, 32),
-            ),
-        )
+        fun rovs(tunConf: TunConf): TunConfig {
+            val dnsServers = tunConf.dnsServers
+            return TunConfig(
+                sessionName = ROVS_SESSION,
+                mtu = ROVS_MTU,
+                address = tunConf.ip,
+                prefixLength = 32,
+                dnsServers = dnsServers,
+                routes = listOf(TunRoute(IPV4_ANY, 0)) + dnsServers.map { TunRoute(it, 32) },
+            )
+        }
 
         fun tots(virtualIpv4: String, mtu: Int): TunConfig = TunConfig(
             sessionName = TOTS_SESSION,

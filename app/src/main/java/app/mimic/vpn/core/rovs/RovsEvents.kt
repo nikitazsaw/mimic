@@ -2,12 +2,20 @@ package app.mimic.vpn.core.rovs
 
 import org.json.JSONObject
 
-/** Разобранный TUNCONF:<client-ip>:<dns>[:<suffix>]. */
+/**
+ * Разобранный TUNCONF:<client-ip>:<dns>[:<rest>]. Сервер RoVS отдаёт
+ * `TUNCONF:<ip>:<dns>[:<port>:stream-v1[:workers=N]]`, где DNS может быть
+ * списком IPv4 через запятую (по умолчанию `77.88.8.8,77.88.8.1`).
+ */
 data class TunConf(
     val ip: String,
     val dns: String,
     val suffix: String? = null,
-)
+) {
+    /** IPv4-резолверы из [dns]; если валидных нет — fallback 77.88.8.8. */
+    val dnsServers: List<String>
+        get() = TunConfParser.parseDnsServers(dns)
+}
 
 sealed interface RovsEvent {
     data class Started(val message: String = "") : RovsEvent
@@ -127,6 +135,7 @@ object RovsEventParser {
 /** Разбор и валидация строки TUNCONF из события CONFIG. */
 object TunConfParser {
     const val PREFIX = "TUNCONF:"
+    const val FALLBACK_DNS = "77.88.8.8"
     private val IPV4_REGEX = Regex("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$")
 
     fun parse(config: String): TunConf? {
@@ -137,9 +146,18 @@ object TunConfParser {
         if (parts.size < 2) return null
         val ip = parts[0].trim()
         val dns = parts[1].trim()
-        if (!isValidIpv4(ip) || !isValidIpv4(dns)) return null
+        if (!isValidIpv4(ip) || dns.isEmpty()) return null
         val suffix = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
         return TunConf(ip = ip, dns = dns, suffix = suffix)
+    }
+
+    /** IPv4-резолверы из поля DNS (через запятую), fallback 77.88.8.8 при отсутствии валидных. */
+    fun parseDnsServers(dns: String): List<String> {
+        val servers = dns.split(',')
+            .map { it.trim() }
+            .filter { isValidIpv4(it) }
+            .distinct()
+        return servers.ifEmpty { listOf(FALLBACK_DNS) }
     }
 
     fun isValidIpv4(value: String): Boolean = IPV4_REGEX.matches(value)

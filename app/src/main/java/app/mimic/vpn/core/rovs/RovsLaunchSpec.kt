@@ -2,6 +2,8 @@ package app.mimic.vpn.core.rovs
 
 import app.mimic.vpn.core.model.RovsConfig
 import app.mimic.vpn.core.model.RovsProvider
+import org.json.JSONObject
+import java.util.Base64
 
 /** Готовая командная строка и окружение для запуска ядра RoVS. */
 data class RovsLaunchSpec(
@@ -9,6 +11,19 @@ data class RovsLaunchSpec(
     val env: Map<String, String>,
 ) {
     companion object {
+        const val VK_JS_BOOTSTRAP_PREFIX = "VK_JS_BOOTSTRAP:"
+
+        /**
+         * Строка stdin для режима auto_js: ядро RoVS читает её первой строкой
+         * (`VK_JS_BOOTSTRAP:<base64(json{"token":...})>`) и без неё не стартует.
+         * Токен не попадает в argv и логи.
+         */
+        fun vkJsBootstrapLine(token: String): String {
+            val json = JSONObject().put("token", token).toString()
+            val encoded = Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
+            return VK_JS_BOOTSTRAP_PREFIX + encoded
+        }
+
         fun build(
             config: RovsConfig,
             handoffName: String,

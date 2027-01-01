@@ -29,7 +29,7 @@ class TunHandoffTest {
         val tunConf = TunConf(ip = "10.66.67.2", dns = "1.1.1.1", suffix = "stream-v2")
         val config = TunConfig.rovs(tunConf)
         assertEquals("Mimic · RoVS", config.sessionName)
-        assertEquals(1040, config.mtu)
+        assertEquals(1500, config.mtu)
         assertEquals("10.66.67.2", config.address)
         assertEquals(32, config.prefixLength)
         assertEquals(listOf("1.1.1.1"), config.dnsServers)
@@ -38,6 +38,23 @@ class TunHandoffTest {
             config.routes,
         )
         assertTrue(config.disallowOwnPackage)
+    }
+
+    @Test
+    fun rovstTunConfigAddsRouteForEveryDnsServer() {
+        val tunConf = TunConf(ip = "10.66.67.42", dns = "77.88.8.8,77.88.8.1")
+        val config = TunConfig.rovs(tunConf)
+        assertEquals(1500, config.mtu)
+        assertEquals("10.66.67.42", config.address)
+        assertEquals(listOf("77.88.8.8", "77.88.8.1"), config.dnsServers)
+        assertEquals(
+            listOf(
+                TunRoute("0.0.0.0", 0),
+                TunRoute("77.88.8.8", 32),
+                TunRoute("77.88.8.1", 32),
+            ),
+            config.routes,
+        )
     }
 
     @Test

@@ -215,6 +215,30 @@ class RovsLaunchSpecTest {
     }
 
     @Test
+    fun buildsVkJsBootstrapLineForAutoJs() {
+        val line = RovsLaunchSpec.vkJsBootstrapLine("vk-token-123")
+        assertTrue(line.startsWith(RovsLaunchSpec.VK_JS_BOOTSTRAP_PREFIX))
+        val encoded = line.removePrefix(RovsLaunchSpec.VK_JS_BOOTSTRAP_PREFIX)
+        val json = String(java.util.Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+        assertEquals("vk-token-123", org.json.JSONObject(json).getString("token"))
+    }
+
+    @Test
+    fun autoJsModeKeepsTokenOutOfArgv() {
+        val config = baseConfig(hashes = emptyList()).copy(
+            vkHashMode = RovsVkHashMode.AUTO_JS,
+            vkAuthMode = RovsVkAuthMode.AUTO_JS,
+            vkAccessToken = "secret-token-value",
+        )
+        val spec = RovsLaunchSpec.build(config, socket, binary, nativeDir)
+        assertPair(spec.argv, "--vk-hash-mode", "auto_js")
+        assertPair(spec.argv, "--vk-auth-mode", "auto_js")
+        assertFalse(spec.argv.contains("--vk"))
+        assertTrue(spec.argv.none { it.contains("secret-token-value") })
+        assertNull(config.validationError())
+    }
+
+    @Test
     fun validationRejectsBadConfigs() {
         assertEquals("Недопустимый адрес сервера RoVS", baseConfig().copy(host = "127.0.0.1").validationError())
         assertEquals("Недопустимый адрес сервера RoVS", baseConfig().copy(host = "localhost").validationError())

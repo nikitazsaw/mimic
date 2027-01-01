@@ -120,7 +120,7 @@ class RovsEventParserTest {
             TunConfParser.parse("  TUNCONF:10.66.67.2:1.1.1.1  "),
         )
         assertNull(TunConfParser.parse("TUNCONF:10.66.67.2"))
-        assertNull(TunConfParser.parse("TUNCONF:10.66.67.2:not-a-dns"))
+        assertNull(TunConfParser.parse("TUNCONF:10.66.67.2:"))
         assertNull(TunConfParser.parse("TUNCONF:999.1.1.1:1.1.1.1"))
         assertNull(TunConfParser.parse("10.66.67.2:1.1.1.1"))
         assertTrue(TunConfParser.isValidIpv4("10.0.0.1"))
@@ -128,5 +128,30 @@ class RovsEventParserTest {
         assertFalse(TunConfParser.isValidIpv4("256.0.0.1"))
         assertFalse(TunConfParser.isValidIpv4("10.0.0"))
         assertFalse(TunConfParser.isValidIpv4("10.0.0.1/32"))
+    }
+
+    @Test
+    fun parsesServerTunConfWithDnsList() {
+        val server = requireNotNull(
+            TunConfParser.parse("TUNCONF:10.66.67.42:8.8.8.8,8.8.4.4:0:stream-v1:workers=70"),
+        )
+        assertEquals("10.66.67.42", server.ip)
+        assertEquals("8.8.8.8,8.8.4.4", server.dns)
+        assertEquals(listOf("8.8.8.8", "8.8.4.4"), server.dnsServers)
+        val defaultDns = requireNotNull(
+            TunConfParser.parse("TUNCONF:10.66.67.2:77.88.8.8,77.88.8.1:0:stream-v1"),
+        )
+        assertEquals(listOf("77.88.8.8", "77.88.8.1"), defaultDns.dnsServers)
+    }
+
+    @Test
+    fun dnsFallbackAndFilteringMatchRovsApp() {
+        val fallback = requireNotNull(TunConfParser.parse("TUNCONF:10.66.67.2:not-a-dns"))
+        assertEquals(listOf("77.88.8.8"), fallback.dnsServers)
+        assertEquals(
+            listOf("1.1.1.1", "8.8.8.8"),
+            TunConfParser.parseDnsServers(" 1.1.1.1 , 1.1.1.1, 8.8.8.8 , 2a00::1 "),
+        )
+        assertEquals(listOf("77.88.8.8"), TunConfParser.parseDnsServers(" "))
     }
 }

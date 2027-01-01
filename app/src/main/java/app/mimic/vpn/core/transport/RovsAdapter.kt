@@ -8,6 +8,8 @@ import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.core.model.RovsConfig
+import app.mimic.vpn.core.model.RovsProvider
+import app.mimic.vpn.core.model.RovsVkHashMode
 import app.mimic.vpn.core.rovs.RovsErrorMessages
 import app.mimic.vpn.core.rovs.RovsEvent
 import app.mimic.vpn.core.rovs.RovsEventParser
@@ -96,6 +98,7 @@ class RovsAdapter(
             val startedProcess = builder.start()
             process = startedProcess
             stdin = startedProcess.outputStream
+            sendVkJsBootstrapIfNeeded(startedProcess)
             logs.log(TAG, "Ядро RoVS запущено (${config.provider.wire}, ${config.peerAddress()})")
             logs.log(TAG, "Ожидание конфигурации сервера…")
             val thread = Thread({ readLoop(startedProcess) }, "mimic-rovs-reader").apply {
@@ -125,6 +128,20 @@ class RovsAdapter(
         terminateProcess()
         synchronized(tunLock) { }
         state.set(TransportStatus.STOPPED)
+    }
+
+    private fun sendVkJsBootstrapIfNeeded(proc: Process) {
+        if (config.provider != RovsProvider.VK_CALLS) return
+        if (config.vkHashMode != RovsVkHashMode.AUTO_JS) return
+        val token = config.vkAccessToken?.trim().orEmpty()
+        if (token.isEmpty()) return
+        val line = RovsLaunchSpec.vkJsBootstrapLine(token) + "\n"
+        try {
+            proc.outputStream.write(line.toByteArray(Charsets.UTF_8))
+            proc.outputStream.flush()
+        } catch (e: IOException) {
+            throw IOException(RovsErrorMessages.CORE_START_FAILED, e)
+        }
     }
 
     private fun resolveBinary(): File {
