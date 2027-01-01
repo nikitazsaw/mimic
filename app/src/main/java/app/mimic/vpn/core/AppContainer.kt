@@ -1,6 +1,8 @@
 package app.mimic.vpn.core
 
 import android.content.Context
+import app.mimic.vpn.core.captcha.CaptchaNotifier
+import app.mimic.vpn.core.captcha.CaptchaUiHub
 import app.mimic.vpn.core.data.AndroidKeystoreSecretCipher
 import app.mimic.vpn.core.data.ProfileRepository
 import app.mimic.vpn.core.data.RovsProfileStore
@@ -27,4 +29,10 @@ class AppContainer(context: Context) {
     val totsMaxBinding = MaxBindingStore(File(totsDir, "max-binding.json"))
     val totsMaxTurn = MaxTurnFileStore(File(totsDir, "max-turn.json"))
     val totsMaxBridge = MaxTurnBridge(appContext, totsMaxTurn, logs)
+
+    val captchaUi = CaptchaUiHub()
+
+    init {
+        captchaUi.onPromptChanged = { prompt -> CaptchaNotifier.update(appContext, prompt) }
+    }
 }

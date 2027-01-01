@@ -2,6 +2,12 @@ package app.mimic.vpn.core.wdtt
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import app.mimic.vpn.MimicApplication
+import app.mimic.vpn.core.captcha.CaptchaBridge
+import app.mimic.vpn.core.captcha.CaptchaClient
+import app.mimic.vpn.core.captcha.CaptchaFailure
+import app.mimic.vpn.core.captcha.UnavailableCaptchaPresenter
+import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
@@ -44,6 +50,13 @@ class WdttAdapter(
     private val ready = CountDownLatch(1)
     private val failure = AtomicReference<String?>(null)
     private lateinit var redactor: LogRedactor
+    private val captcha = CaptchaBridge(
+        client = CaptchaClient.WDTTPLUS,
+        writeLine = { line -> sendCommand(line) },
+        presenter = (context.applicationContext as? MimicApplication)?.container?.captchaUi
+            ?: UnavailableCaptchaPresenter,
+        log = { message, warn -> logs.log(TAG, message, if (warn) LogLevel.WARN else LogLevel.INFO) },
+    )
 
     private var process: Process? = null
     @Volatile
@@ -99,11 +112,11 @@ class WdttAdapter(
             process = started
             stdin = started.outputStream
 
-            // Секреты уходят на stdin: START_CONFIG|<base64 url-safe>\n
-            val startLine = WdttErrorMessages.START_CONFIG_PREFIX +
-                WdttStartConfig.encode(start.toString()) + "\n"
-            stdin!!.write(startLine.toByteArray(Charsets.UTF_8))
-            stdin!!.flush()
+            // Секреты уходят на stdin: START_CONFIG|<base64 url-safe>
+            sendCommand(
+                WdttErrorMessages.START_CONFIG_PREFIX +
+                    WdttStartConfig.encode(start.toString()),
+            )
             lifecycle = WdttLifecycle(context) { command -> sendCommand(command) }
 
             readerThread = Thread({ readLoop(started) }, "mimic-wdtt-reader").apply {
@@ -111,10 +124,24 @@ class WdttAdapter(
                 start()
             }
 
-            val ready = ready.await(START_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            if (!ready) {
+            val startedAt = System.currentTimeMillis()
+            var pausedMs = 0L
+            var lastTick = startedAt
+            var isReady = false
+            while (!stopping.get()) {
+                val now = System.currentTimeMillis()
+                if (captcha.waiting) pausedMs += now - lastTick
+                lastTick = now
+                if (now - startedAt - pausedMs >= START_TIMEOUT_MS) break
+                if (ready.await(100, TimeUnit.MILLISECONDS)) {
+                    isReady = true
+                    break
+                }
+            }
+            if (!isReady) {
                 throw IOException(failure.get() ?: WdttErrorMessages.CORE_TIMEOUT)
             }
+            failure.get()?.let { throw IOException(it) }
             val fd = tunProvider.establish(tunConfig)
             tunFd = fd
             val newBridge = SocksTunBridge(
@@ -135,6 +162,7 @@ class WdttAdapter(
             state.set(TransportStatus.RUNNING)
         } catch (e: Throwable) {
             stopping.set(true)
+            captcha.close()
             runCatching { bridge?.close() }
             bridge = null
             terminateProcess()
@@ -173,6 +201,8 @@ class WdttAdapter(
             }
         } catch (e: IOException) {
             if (!stopping.get()) logs.log(TAG, "Вывод ядра WDTT прерван: ${e.message}")
+        } finally {
+            captcha.close()
         }
         val code = runCatching { proc.waitFor() }.getOrDefault(-1)
         if (!stopping.get() && ready.count != 0L) {
@@ -181,9 +211,14 @@ class WdttAdapter(
     }
 
     private fun handleLine(line: String) {
-        val cleaned = redactor.redact(line) ?: return
+        if (captcha.accept(line)) return
+        val cleaned = redactor.redact(line)
         if (cleaned.contains("LISTEN") || cleaned.contains("ready")) {
             ready.countDown()
+        }
+        if (CaptchaFailure.matches(cleaned) && ready.count != 0L) {
+            fail(CaptchaFailure.MESSAGE)
+            return
         }
         logs.log(TAG, cleaned)
     }
@@ -204,6 +239,7 @@ class WdttAdapter(
     }
 
     private fun terminateProcess() {
+        captcha.close()
         lifecycle?.close()
         lifecycle = null
         val proc = process

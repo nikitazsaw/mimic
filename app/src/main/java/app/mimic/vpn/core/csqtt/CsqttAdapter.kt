@@ -3,6 +3,11 @@ package app.mimic.vpn.core.csqtt
 import android.content.Context
 import android.content.Intent
 import android.os.ParcelFileDescriptor
+import app.mimic.vpn.MimicApplication
+import app.mimic.vpn.core.captcha.CaptchaBridge
+import app.mimic.vpn.core.captcha.CaptchaClient
+import app.mimic.vpn.core.captcha.CaptchaFailure
+import app.mimic.vpn.core.captcha.UnavailableCaptchaPresenter
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogLevel
@@ -51,6 +56,14 @@ class CsqttAdapter(
     private val lastErrorLine = AtomicReference<String?>(null)
     private val redactor = LogRedactor(
         listOf(coreConfig.optString("password")) + coreConfig.optString("vk_access_token"),
+    )
+    private val stdinLock = Any()
+    private val captcha = CaptchaBridge(
+        client = CaptchaClient.CSQTT,
+        writeLine = ::sendStdin,
+        presenter = (context.applicationContext as? MimicApplication)?.container?.captchaUi
+            ?: UnavailableCaptchaPresenter,
+        log = { message, warn -> logs.log(TAG, message, if (warn) LogLevel.WARN else LogLevel.INFO) },
     )
 
     private var process: Process? = null
@@ -129,6 +142,7 @@ class CsqttAdapter(
             state.set(TransportStatus.RUNNING)
         } catch (e: Throwable) {
             stopping.set(true)
+            captcha.close()
             runCatching { bridge?.close() }
             bridge = null
             terminateProcess()
@@ -141,10 +155,8 @@ class CsqttAdapter(
     override fun stop() {
         if (state.get() == TransportStatus.STOPPED) return
         stopping.set(true)
-        runCatching {
-            stdin?.write("STOP\n".toByteArray())
-            stdin?.flush()
-        }
+        captcha.close()
+        sendStdin("STOP")
         bridge?.let { b -> runCatching { b.close() } }
         bridge = null
         tunFd?.let { fd -> runCatching { fd.close() } }
@@ -154,9 +166,15 @@ class CsqttAdapter(
     }
 
     private fun waitSocksReady(socksPort: Int) {
-        val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
+        val startedAt = System.currentTimeMillis()
+        var pausedMs = 0L
+        var lastTick = startedAt
         var lastError: IOException? = null
-        while (System.currentTimeMillis() < deadline && !stopping.get()) {
+        while (!stopping.get()) {
+            val now = System.currentTimeMillis()
+            if (captcha.waiting) pausedMs += now - lastTick
+            lastTick = now
+            if (now - startedAt - pausedMs >= START_TIMEOUT_MS) break
             if (process?.isAlive == false) {
                 throw IOException(failure.get() ?: lastErrorLine.get() ?: CsqttErrorMessages.processExited(-1))
             }
@@ -171,6 +189,16 @@ class CsqttAdapter(
             }
         }
         throw IOException(failure.get() ?: lastError?.message?.takeIf { it.isNotBlank() } ?: CsqttErrorMessages.CORE_TIMEOUT)
+    }
+
+    private fun sendStdin(line: String) {
+        val out = stdin ?: return
+        synchronized(stdinLock) {
+            runCatching {
+                out.write((line + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+        }
     }
 
     private fun resolveBinary(): File {
@@ -195,6 +223,8 @@ class CsqttAdapter(
             if (!stopping.get()) {
                 logs.log(TAG, "Чтение вывода ядра CSQTT прервано: ${e.message}", LogLevel.WARN)
             }
+        } finally {
+            captcha.close()
         }
         val exitCode = runCatching {
             if (proc.waitFor(EXIT_WAIT_MS, TimeUnit.MILLISECONDS)) proc.exitValue() else -1
@@ -203,13 +233,14 @@ class CsqttAdapter(
     }
 
     private fun handleLine(line: String) {
-        val cleaned = redactor.redact(line) ?: return
+        if (captcha.accept(line)) return
+        val cleaned = redactor.redact(line)
         val lower = cleaned.lowercase()
         val fatal = when {
             lower.contains("wrong password") || lower.contains("неверный пароль") ->
                 "Неверный пароль подключения"
 
-            lower.contains("captcha") -> "Требуется подтверждение VK (капча)"
+            CaptchaFailure.matches(cleaned) -> CaptchaFailure.MESSAGE
 
             lower.contains("cannot start bundled") || lower.contains("cannot read private") -> cleaned
 
@@ -252,6 +283,7 @@ class CsqttAdapter(
     }
 
     private fun terminateProcess() {
+        captcha.close()
         val proc = process
         if (proc != null && proc.isAlive) {
             runCatching { proc.destroy() }

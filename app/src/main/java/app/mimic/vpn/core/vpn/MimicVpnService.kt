@@ -483,6 +483,7 @@ class MimicVpnService : VpnService() {
         currentProtocol = null
         lastTunConfig = null
         runCatching { (application as MimicApplication).container.totsMaxBridge.stop() }
+        runCatching { (application as MimicApplication).container.captchaUi.clear() }
     }
 
     private fun promoteToForeground(notification: Notification) {

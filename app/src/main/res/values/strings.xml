@@ -477,4 +477,15 @@
     <string name="add_vpn_soar_domain_label">Домен</string>
     <string name="add_vpn_soar_domain_error">Укажите домен Soar</string>
     <string name="add_vpn_soar_pubkey_error">Укажите публичный ключ сервера Soar</string>
+
+    <!-- Подтверждение VK (капча и TURN-креды звонка). -->
+    <string name="captcha_title">Проверка VK</string>
+    <string name="captcha_instruction">Пройдите проверку VK на странице ниже. Результат отправится автоматически.</string>
+    <string name="captcha_turn_title">Подтверждение VK</string>
+    <string name="captcha_turn_instruction">Подтвердите участие в звонке VK на странице ниже. Данные для подключения отправятся автоматически.</string>
+    <string name="captcha_cancel">Отмена</string>
+    <string name="captcha_load_error">Не удалось загрузить страницу VK: %1$s</string>
+    <string name="captcha_notification_channel">Подтверждение VK</string>
+    <string name="captcha_notification_title">Mimic · VK</string>
+    <string name="captcha_notification_text">Откройте приложение для подтверждения подключения</string>
 </resources>

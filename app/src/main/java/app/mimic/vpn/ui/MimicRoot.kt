@@ -86,6 +86,7 @@ import app.mimic.vpn.ui.model.tintColor
 import app.mimic.vpn.ui.model.ui
 import app.mimic.vpn.ui.navigation.MimicDestination
 import app.mimic.vpn.ui.screens.AddProfileScreen
+import app.mimic.vpn.ui.screens.CaptchaPromptOverlay
 import app.mimic.vpn.ui.screens.HomeScreen
 import app.mimic.vpn.ui.screens.LogsScreen
 import app.mimic.vpn.ui.screens.MaxBindingScreen
@@ -125,6 +126,8 @@ private fun MimicRootContent(
     uiState: MimicUiState,
 ) {
     val c = mimicColors()
+    val container = (LocalContext.current.applicationContext as MimicApplication).container
+    val captchaPrompt by container.captchaUi.prompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: MimicDestination.Home.route
@@ -479,6 +482,16 @@ private fun MimicRootContent(
                     bottom = if (showTabs) 82.dp else 22.dp,
                 ),
         )
+
+        captchaPrompt?.let { prompt ->
+            key(prompt.id) {
+                CaptchaPromptOverlay(
+                    prompt = prompt,
+                    onResult = { value -> container.captchaUi.submit(prompt.id, value) },
+                    onCancel = { container.captchaUi.cancel(prompt.id) },
+                )
+            }
+        }
     }
 }
 

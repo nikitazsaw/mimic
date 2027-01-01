@@ -39,6 +39,30 @@ class LogRedactorTest {
     }
 
     @Test
+    fun redactsCaptchaProtocolLines() {
+        val lines = listOf(
+            "CAPTCHA_SOLVE|wv|https://vk.ru/captcha?session=$hash1|$token",
+            "CAPTCHA_SOLVE|req-1|auto|https://vk.com/captcha|$token",
+            "CAPTCHA_RESULT|req-1|$token",
+            "VK_AUTH_REQUIRED|$hash1",
+            "TURN_CREDS|$hash1|base64-$token",
+        )
+        val expectedMarkers = listOf(
+            "CAPTCHA_SOLVE|<скрыто>",
+            "CAPTCHA_RESULT|<скрыто>",
+            "VK_AUTH_REQUIRED|<скрыто>",
+            "TURN_CREDS|<скрыто>",
+        )
+        for (line in lines) {
+            val redacted = redactor.redact(line)
+            assertFalse(redacted.contains(hash1))
+            assertFalse(redacted.contains(token))
+            assertFalse(redacted.contains("https://"))
+            assertTrue(redacted, expectedMarkers.any { redacted.contains(it) })
+        }
+    }
+
+    @Test
     fun keepsOrdinaryLinesUntouched() {
         val line = "[КЛИЕНТ] Воркер 3 готов, DTLS handshake ok"
         assertTrue(redactor.redact(line) == line)
