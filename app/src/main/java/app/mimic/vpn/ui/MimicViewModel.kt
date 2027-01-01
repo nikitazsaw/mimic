@@ -1093,16 +1093,34 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         val entries = logs.entries.value
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val fileName = "mimic-log-$date.txt"
+        val text = entries.joinToString("\n") { entry ->
+            "${formatLogTime(entry.timestamp)} ${entry.level.name} ${entry.tag} ${entry.message}"
+        }
         runCatching {
             val dir = File(app.filesDir, "logs").apply { mkdirs() }
             val file = File(dir, fileName)
-            val text = entries.joinToString("\n") { entry ->
-                "${formatLogTime(entry.timestamp)} ${entry.level.name} ${entry.tag} ${entry.message}"
-            }
             file.writeText(text, Charsets.UTF_8)
         }
         logs.log("app", app.getString(R.string.logs_exported_log, fileName))
         showToast(app.getString(R.string.toast_log_exported, fileName))
+        shareLogs(text)
+    }
+
+    /** Открывает системное меню «Поделиться» с текстом журнала: файл в приватной папке приложения не отправить. */
+    private fun shareLogs(text: String) {
+        if (text.isBlank()) return
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Mimic log")
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            val chooser = Intent.createChooser(send, app.getString(R.string.logs_share_title))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            app.startActivity(chooser)
+        }.onFailure { error ->
+            logs.log("app", "Не удалось открыть меню «Поделиться»: ${error.message}", LogLevel.WARN)
+        }
     }
 
     private fun addLinkProfile(raw: String, parsed: ParsedLink) {

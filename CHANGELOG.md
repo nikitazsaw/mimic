@@ -4,10 +4,12 @@
 
 ## 0.1.9 — 2027-01-01
 
+- Мост TUN→SOCKS: DNS через `mapdns` hev (fake-IP 198.18.0.0/16) — hev сам отвечает на DNS-запросы приложений к 1.1.1.1:53, а соединение на синтетический адрес уходит в ядро как CONNECT с именем хоста; имя резолвит ядро внутри туннеля (как hijack-DNS в Rawline). Убирает зависимость DNS от UDP через SOCKS5: без этого после первых загрузок новые соединения не резолвились и трафик вставал («1.7 МБ и стоп»).
 - CSQTT: паритет конфига с Rawline — `turn_account={"provider":"teams"}`, `hashes=["rawlinevkteamsguest"]`, `srtp_mode` вместо `native_srtp`, `device_id`/`vk_anon_path`/`captcha_mode` (без них мост отвергал конфиг на старте).
 - RoVS: разбор `TUNCONF` с DNS-списком через запятую (`77.88.8.8,77.88.8.1`) и fallback 77.88.8.8, маршруты /32 на каждый DNS, MTU 1500; `VK_JS_BOOTSTRAP` в stdin для auto_js.
 - TUN/VPN: IPv6-план как в Rawline (семейство без адреса блокируется, утечек на мобильном нет), `setUnderlyingNetworks` при смене сети Wi-Fi↔мобильный, `setMetered(false)`, разрешение `CHANGE_NETWORK_STATE`.
 - Форма профиля: дефолты Rawline (qWDTT wg/turn_tcp/56003/56001/9000/56002/9/audio; CSQTT 10/2.5.0/unified/udp; MRTT 9/udp/auto; WDTT 9), TEAMS пишет `teams=true`, импорт ссылки сохраняет mode/raw_port/direct_port/hash_source/teams.
+- Журнал: кнопка экспорта теперь открывает системное меню «Поделиться» с текстом лога (файл в приватной папке приложения отправить было нельзя).
 - Soar: `system_resolvers` из DNS активной сети, `pubkey` и объект `soar`, нормализация домена, готовность — SOCKS5-handshake с авторизацией, остановка `STOP` и таймауты как в Rawline.
 
 ## 0.1.8 — 2026-12-31

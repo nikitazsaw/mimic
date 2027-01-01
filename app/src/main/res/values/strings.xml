@@ -251,6 +251,7 @@
     <!-- Журнал -->
     <string name="logs_title">Журнал</string>
     <string name="logs_export_cd">Экспортировать журнал</string>
+    <string name="logs_share_title">Отправить журнал</string>
     <string name="logs_filter_all">Все</string>
     <string name="logs_filter_info">Инфо</string>
     <string name="logs_filter_warn">Предупреждения</string>

@@ -33,6 +33,7 @@ class SocksTunBridge(
     private val socksUser: String,
     private val socksPassword: String,
     private val udpMode: String = "udp",
+    private val mapDns: Boolean = true,
     private val logs: LogRepository?,
     private val tag: String = "SOCKS-TUN",
     private val protocol: Protocol? = null,
@@ -63,7 +64,8 @@ class SocksTunBridge(
                 configFile = null
                 throw IOException("Не удалось запустить мост TUN→SOCKS")
             }
-            logs?.log(tag, "Мост TUN→SOCKS запущен (SOCKS $socksAddress:$socksPort, MTU $mtu)")
+            val dns = if (mapDns) ", DNS mapdns $MAPDNS_NETWORK/$MAPDNS_NETMASK" else ""
+            logs?.log(tag, "Мост TUN→SOCKS запущен (SOCKS $socksAddress:$socksPort, MTU $mtu$dns)")
             startStatsReporter()
         } catch (e: Throwable) {
             started.set(false)
@@ -135,24 +137,79 @@ class SocksTunBridge(
         val rxBytes: Long = 0L,
     )
 
-    private fun buildYaml(): String {
-        val yaml = StringBuilder()
-        yaml.append("tunnel:\n")
-        yaml.append("  name: fd\n")
-        yaml.append("  mtu: $mtu\n")
-        yaml.append("  ipv4: $ipv4\n")
-        yaml.append("  icmp: off\n")
-        yaml.append("socks5:\n")
-        yaml.append("  port: $socksPort\n")
-        yaml.append("  address: $socksAddress\n")
-        yaml.append("  udp: $udpMode\n")
-        if (socksUser.isNotEmpty()) yaml.append("  username: '$socksUser'\n")
-        if (socksPassword.isNotEmpty()) yaml.append("  password: '$socksPassword'\n")
-        yaml.append("misc:\n")
-        yaml.append("  log-level: warn\n")
-        yaml.append("  connect-timeout: 15000\n")
-        return yaml.toString()
+    private fun buildYaml(): String = buildBridgeYaml(
+        mtu = mtu,
+        ipv4 = ipv4,
+        socksAddress = socksAddress,
+        socksPort = socksPort,
+        socksUser = socksUser,
+        socksPassword = socksPassword,
+        udpMode = udpMode,
+        mapDns = mapDns,
+    )
+}
+
+/**
+ * DNS-адрес, который приложениям выдаёт TUN ([TunConfig.DEFAULT_DNS_PRIMARY]):
+ * запросы к нему на порт 53 перехватывает mapdns в hev.
+ */
+internal const val MAPDNS_ADDRESS = TunConfig.DEFAULT_DNS_PRIMARY
+internal const val MAPDNS_PORT = 53
+
+/** Диапазон синтетических адресов mapdns (fake-IP): 198.18.0.0/16, как fakeip у Rawline (198.18.0.0/15). */
+internal const val MAPDNS_NETWORK = "198.18.0.0"
+internal const val MAPDNS_NETMASK = "255.255.0.0"
+internal const val MAPDNS_CACHE_SIZE = 4096
+
+/**
+ * YAML-конфиг моста hev-socks5-tunnel (2.21.0). Вынесен из [SocksTunBridge],
+ * чтобы проверяться JVM-тестами без Android.
+ *
+ * `mapdns` (hev-mapped-dns.c): hev сам отвечает на UDP DNS-запросы приложений
+ * к [MAPDNS_ADDRESS]:[MAPDNS_PORT] синтетическим адресом из
+ * [MAPDNS_NETWORK]/[MAPDNS_NETMASK] и запоминает имя; когда приложение
+ * открывает соединение на такой адрес, hev отправляет в SOCKS5 CONNECT не IP,
+ * а имя хоста (`hev_socks5_addr_from_lwip` → `hev_mapped_dns_lookup`), и имя
+ * резолвит ядро внутри туннеля. Это повторяет hijack-DNS Rawline и убирает
+ * зависимость от UDP через SOCKS5: без mapdns DNS-запросы шли в UDP ASSOCIATE,
+ * и когда ядро их не обслуживало, новые соединения умирали после первых
+ * загрузок («1.7 МБ и стоп»). AAAA-запросы получают пустой ответ без ошибки —
+ * приложения сразу берут IPv4.
+ */
+internal fun buildBridgeYaml(
+    mtu: Int,
+    ipv4: String,
+    socksAddress: String,
+    socksPort: Int,
+    socksUser: String,
+    socksPassword: String,
+    udpMode: String,
+    mapDns: Boolean,
+): String {
+    val yaml = StringBuilder()
+    yaml.append("tunnel:\n")
+    yaml.append("  name: fd\n")
+    yaml.append("  mtu: $mtu\n")
+    yaml.append("  ipv4: $ipv4\n")
+    yaml.append("  icmp: off\n")
+    yaml.append("socks5:\n")
+    yaml.append("  port: $socksPort\n")
+    yaml.append("  address: $socksAddress\n")
+    yaml.append("  udp: $udpMode\n")
+    if (socksUser.isNotEmpty()) yaml.append("  username: '$socksUser'\n")
+    if (socksPassword.isNotEmpty()) yaml.append("  password: '$socksPassword'\n")
+    if (mapDns) {
+        yaml.append("mapdns:\n")
+        yaml.append("  address: $MAPDNS_ADDRESS\n")
+        yaml.append("  port: $MAPDNS_PORT\n")
+        yaml.append("  network: $MAPDNS_NETWORK\n")
+        yaml.append("  netmask: $MAPDNS_NETMASK\n")
+        yaml.append("  cache-size: $MAPDNS_CACHE_SIZE\n")
     }
+    yaml.append("misc:\n")
+    yaml.append("  log-level: warn\n")
+    yaml.append("  connect-timeout: 15000\n")
+    return yaml.toString()
 }
 
 /**
