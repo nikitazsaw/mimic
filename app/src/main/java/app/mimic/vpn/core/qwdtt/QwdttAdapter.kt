@@ -295,8 +295,8 @@ class QwdttAdapter(
         const val EXIT_WAIT_MS = 2_000L
         const val FORCE_KILL_WAIT_MS = 1_000L
         const val READER_JOIN_MS = 2_000L
-        const val SOCKS_PROBE_TIMEOUT_MS = 1_500
-        const val SOCKS_PROBE_INTERVAL_MS = 300L
+        const val SOCKS_PROBE_TIMEOUT_MS = 300
+        const val SOCKS_PROBE_INTERVAL_MS = 75L
         const val CAPTCHA_REQUIRED = "Требуется подтверждение VK (капча)"
         private const val TAG = "QWDTT"
     }

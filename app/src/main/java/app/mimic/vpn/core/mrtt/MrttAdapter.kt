@@ -269,8 +269,8 @@ class MrttAdapter(
     companion object {
         const val BINARY_NAME = "libmrtt.so"
         const val START_TIMEOUT_MS = 30_000L
-        const val SOCKS_PROBE_TIMEOUT_MS = 400
-        const val SOCKS_PROBE_INTERVAL_MS = 150L
+        const val SOCKS_PROBE_TIMEOUT_MS = 300
+        const val SOCKS_PROBE_INTERVAL_MS = 75L
         const val STOP_GRACE_MS = 3_000L
         const val EXIT_WAIT_MS = 2_000L
         const val FORCE_KILL_WAIT_MS = 1_000L
