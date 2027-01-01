@@ -8,9 +8,36 @@ data class TunRoute(
     val prefixLength: Int,
 )
 
+data class TunAddress(
+    val address: String,
+    val prefixLength: Int,
+)
+
+/**
+ * Итоговый набор параметров для [android.net.VpnService.Builder], полученный из
+ * [TunConfig].
+ *
+ * Семейство адресов маршрутизируется через TUN только тогда, когда у интерфейса
+ * есть адрес этого семейства (правило Rawline bg/VpnService.kt openTun: default
+ * route добавляется только для семейства с адресом). Если IPv6-адреса нет, в
+ * план не попадают ни IPv6-маршруты, ни IPv6-DNS-серверы, а allowFamily не
+ * вызывается: Android сам блокирует IPv6 для VPN (RTN_UNREACHABLE ::/0 в
+ * Vpn.java makeLinkProperties), поэтому IPv6 не утекает мимо VPN и не пропадает
+ * в TUN, который не умеет IPv6. IPv6-маршрут или IPv6-DNS без IPv6-адреса,
+ * наоборот, открыли бы семейство в обход туннеля.
+ */
+data class TunPlan(
+    val addresses: List<TunAddress>,
+    val routes: List<TunRoute>,
+    val dnsServers: List<String>,
+    val ipv6Enabled: Boolean,
+)
+
 /**
  * Параметры системного TUN-интерфейса для [android.net.VpnService.Builder].
  * Протоколы с динамической конфигурацией (RoVS) создают TUN после получения TUNCONF.
+ * По умолчанию TUN IPv4-only, как в Rawline (vpnIpv6 = false и IPv4-only netstack
+ * у релейных ядер): IPv6-семейство блокируется системой.
  */
 data class TunConfig(
     val sessionName: String,
@@ -20,7 +47,41 @@ data class TunConfig(
     val dnsServers: List<String>,
     val routes: List<TunRoute>,
     val disallowOwnPackage: Boolean = true,
+    val ipv6Address: String? = null,
+    val ipv6PrefixLength: Int = DEFAULT_IPV6_PREFIX_LENGTH,
 ) {
+    /** Чистый расчёт адресов, маршрутов и DNS для Builder по правилам Rawline openTun. */
+    fun plan(): TunPlan {
+        val hasIpv6 = !ipv6Address.isNullOrBlank()
+        val addresses = buildList {
+            add(TunAddress(address, prefixLength))
+            if (hasIpv6) add(TunAddress(ipv6Address!!, ipv6PrefixLength))
+        }
+        val ipv4Routes = routes.filter { !isIpv6Address(it.address) }
+        val ipv6Routes = routes.filter { isIpv6Address(it.address) }
+        val plannedRoutes = buildList {
+            if (ipv4Routes.isNotEmpty()) {
+                addAll(ipv4Routes)
+            } else {
+                add(TunRoute(IPV4_ANY, 0))
+            }
+            if (hasIpv6) {
+                if (ipv6Routes.isNotEmpty()) {
+                    addAll(ipv6Routes)
+                } else {
+                    add(TunRoute(IPV6_ANY, 0))
+                }
+            }
+        }
+        val plannedDns = if (hasIpv6) dnsServers else dnsServers.filter { !isIpv6Address(it) }
+        return TunPlan(
+            addresses = addresses,
+            routes = plannedRoutes,
+            dnsServers = plannedDns,
+            ipv6Enabled = hasIpv6,
+        )
+    }
+
     companion object {
         const val DEFAULT_SESSION = "Mimic"
         const val DEFAULT_ADDRESS = "10.111.222.1"
@@ -28,6 +89,11 @@ data class TunConfig(
         const val DEFAULT_MTU = 1500
         const val DEFAULT_DNS_PRIMARY = "1.1.1.1"
         const val DEFAULT_DNS_SECONDARY = "8.8.8.8"
+
+        const val IPV4_ANY = "0.0.0.0"
+        const val IPV6_ANY = "::"
+        const val DEFAULT_IPV6_ADDRESS = "fdfe:dcba:9876::1"
+        const val DEFAULT_IPV6_PREFIX_LENGTH = 96
 
         const val ROVS_SESSION = "Mimic · RoVS"
         const val ROVS_MTU = 1040
@@ -37,13 +103,16 @@ data class TunConfig(
         const val JOREY_ADDRESS = "10.66.67.12"
         const val MRTT_SESSION = "Mimic · MRTT"
 
+        /** Числовой IPv6-адрес всегда содержит двоеточие, IPv4 — никогда. */
+        fun isIpv6Address(address: String): Boolean = address.contains(':')
+
         fun default(): TunConfig = TunConfig(
             sessionName = DEFAULT_SESSION,
             mtu = DEFAULT_MTU,
             address = DEFAULT_ADDRESS,
             prefixLength = DEFAULT_PREFIX_LENGTH,
             dnsServers = listOf(DEFAULT_DNS_PRIMARY, DEFAULT_DNS_SECONDARY),
-            routes = listOf(TunRoute("0.0.0.0", 0)),
+            routes = listOf(TunRoute(IPV4_ANY, 0)),
         )
 
         fun rovs(tunConf: TunConf): TunConfig = TunConfig(
@@ -53,7 +122,7 @@ data class TunConfig(
             prefixLength = 32,
             dnsServers = listOf(tunConf.dns),
             routes = listOf(
-                TunRoute("0.0.0.0", 0),
+                TunRoute(IPV4_ANY, 0),
                 TunRoute(tunConf.dns, 32),
             ),
         )
@@ -64,7 +133,7 @@ data class TunConfig(
             address = virtualIpv4,
             prefixLength = 32,
             dnsServers = listOf(DEFAULT_DNS_PRIMARY, DEFAULT_DNS_SECONDARY),
-            routes = listOf(TunRoute("0.0.0.0", 0)),
+            routes = listOf(TunRoute(IPV4_ANY, 0)),
         )
 
         fun mrtt(): TunConfig = TunConfig(
@@ -73,7 +142,7 @@ data class TunConfig(
             address = DEFAULT_ADDRESS,
             prefixLength = DEFAULT_PREFIX_LENGTH,
             dnsServers = listOf(DEFAULT_DNS_PRIMARY, DEFAULT_DNS_SECONDARY),
-            routes = listOf(TunRoute("0.0.0.0", 0)),
+            routes = listOf(TunRoute(IPV4_ANY, 0)),
         )
 
         /**
@@ -87,7 +156,7 @@ data class TunConfig(
             prefixLength = 32,
             dnsServers = listOf(DEFAULT_DNS_PRIMARY),
             routes = listOf(
-                TunRoute("0.0.0.0", 0),
+                TunRoute(IPV4_ANY, 0),
                 TunRoute(DEFAULT_DNS_PRIMARY, 32),
             ),
         )

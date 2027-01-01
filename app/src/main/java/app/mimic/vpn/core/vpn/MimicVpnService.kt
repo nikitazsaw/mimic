@@ -8,8 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -58,6 +64,13 @@ import java.util.Locale
  * DNS сервера). Собственный пакет исключается из VPN
  * ([Builder.addDisallowedApplication]), чтобы дочерние процессы протоколов
  * (тот же UID) не заворачивали свой управляющий трафик обратно в TUN.
+ *
+ * Как в Rawline (bg/VpnService.kt openTun):
+ *  - TUN IPv4-only ([TunConfig.plan]): без IPv6-адреса не добавляются ни IPv6-маршруты,
+ *    ни IPv6-DNS, поэтому Android блокирует IPv6 для VPN, а не пускает его мимо;
+ *  - опорная сеть для `setUnderlyingNetworks` отслеживается через ConnectivityManager,
+ *    чтобы VPN переживал переключение Wi-Fi ↔ мобильный интернет;
+ *  - `setMetered(false)` (API 29+): VPN наследует meteredness опорной сети.
  */
 class MimicVpnService : VpnService() {
 
@@ -75,12 +88,17 @@ class MimicVpnService : VpnService() {
     private var currentProtocol: Protocol? = null
     private var notificationJob: Job? = null
 
+    private val underlyingNetworks = UnderlyingNetworkTracker<Network>()
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkThread: HandlerThread? = null
+
     @Volatile
     private var foregroundStarted = false
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel(this)
+        registerUnderlyingNetworkCallback()
         notificationJob = scope.launch {
             VpnStatusStore.status.collect { status ->
                 if (!foregroundStarted) return@collect
@@ -127,6 +145,7 @@ class MimicVpnService : VpnService() {
     override fun onDestroy() {
         notificationJob?.cancel()
         scope.cancel()
+        unregisterUnderlyingNetworkCallback()
         closeTunnel()
         val state = VpnStatusStore.status.value.state
         if (state == ConnectionState.Connected || state == ConnectionState.Connecting) {
@@ -329,14 +348,17 @@ class MimicVpnService : VpnService() {
     }
 
     private fun establishTun(config: TunConfig): ParcelFileDescriptor {
+        val plan = config.plan()
         val builder = Builder()
             .setSession(config.sessionName)
             .setMtu(config.mtu)
-            .addAddress(config.address, config.prefixLength)
-        config.routes.forEach { route ->
+        plan.addresses.forEach { address ->
+            builder.addAddress(address.address, address.prefixLength)
+        }
+        plan.routes.forEach { route ->
             builder.addRoute(route.address, route.prefixLength)
         }
-        config.dnsServers.forEach { dns ->
+        plan.dnsServers.forEach { dns ->
             builder.addDnsServer(dns)
         }
         if (config.disallowOwnPackage) {
@@ -345,12 +367,105 @@ class MimicVpnService : VpnService() {
             } catch (_: PackageManager.NameNotFoundException) {
             }
         }
+        val network = underlyingNetworks.current()
+        if (network != null) {
+            builder.setUnderlyingNetworks(arrayOf(network))
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Как Rawline по умолчанию: VPN наследует meteredness опорной сети, а не
+            // считается платным всегда (для targetSdk 29+ VPN по умолчанию metered).
+            builder.setMetered(false)
+        }
         val fd = builder.establish()
             ?: throw IOException(getString(R.string.error_vpn_establish_null))
         tun = fd
         lastTunConfig = config
+        // Сеть могла смениться или пропасть, пока строился Builder: синхронизируем живой VPN.
+        applyUnderlyingNetworks(underlyingNetworks.current()?.let { arrayOf(it) })
         return fd
     }
+
+    private fun registerUnderlyingNetworkCallback() {
+        val manager = connectivityManager() ?: return
+        val thread = HandlerThread("MimicUnderlyingNetwork").apply { start() }
+        val handler = Handler(thread.looper)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = handleNetworkAvailable(network)
+
+            override fun onLost(network: Network) = handleNetworkLost(network)
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        try {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    manager.registerBestMatchingNetworkCallback(request, callback, handler)
+
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ->
+                    manager.requestNetwork(request, callback, handler)
+
+                else ->
+                    manager.registerDefaultNetworkCallback(callback, handler)
+            }
+            networkCallback = callback
+            networkThread = thread
+        } catch (e: Throwable) {
+            runCatching { thread.quitSafely() }
+            logs.log(TAG, "Не удалось подписаться на опорную сеть: ${e.message}", LogLevel.WARN)
+            return
+        }
+        val active = runCatching { manager.activeNetwork }.getOrNull()
+        if (active != null) handleNetworkAvailable(active)
+    }
+
+    private fun unregisterUnderlyingNetworkCallback() {
+        val callback = networkCallback
+        networkCallback = null
+        if (callback != null) {
+            runCatching { connectivityManager()?.unregisterNetworkCallback(callback) }
+        }
+        val thread = networkThread
+        networkThread = null
+        runCatching { thread?.quitSafely() }
+    }
+
+    private fun handleNetworkAvailable(network: Network) {
+        if (!isUnderlyingNetwork(network)) return
+        val update = underlyingNetworks.onAvailable(network)
+        if (update is UnderlyingNetworkUpdate.Set) {
+            applyUnderlyingNetworks(arrayOf(update.network))
+        }
+    }
+
+    private fun handleNetworkLost(network: Network) {
+        // В onLost capabilities сети уже может не быть, поэтому фильтруем только onAvailable:
+        // трекер сам игнорирует потерю сети, которая не была опорной.
+        val update = underlyingNetworks.onLost(network)
+        if (update is UnderlyingNetworkUpdate.Clear) {
+            applyUnderlyingNetworks(null)
+        }
+    }
+
+    private fun isUnderlyingNetwork(network: Network): Boolean {
+        val manager = connectivityManager() ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return isUnderlyingNetworkCandidate(
+            hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            hasNotVpnCapability = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN),
+            isVpnTransport = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+        )
+    }
+
+    private fun applyUnderlyingNetworks(networks: Array<Network>?) {
+        runCatching { setUnderlyingNetworks(networks) }
+            .onFailure { logs.log(TAG, "Не удалось обновить опорную сеть VPN: ${it.message}", LogLevel.WARN) }
+    }
+
+    private fun connectivityManager(): ConnectivityManager? =
+        runCatching { getSystemService(ConnectivityManager::class.java) }.getOrNull()
 
     private fun closeTunnel() {
         val active = transport
