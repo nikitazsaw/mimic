@@ -9,12 +9,8 @@ enum class ThemePref { SYSTEM, DARK, LIGHT }
 data class AppSettings(
     val autoConnect: Boolean = false,
     val bootAutostart: Boolean = false,
-    val autoReconnect: Boolean = true,
     val autoUpdateCheck: Boolean = true,
-    val dnsLeak: Boolean = true,
-    val allowLan: Boolean = false,
     val haptics: Boolean = true,
-    val persistentNotif: Boolean = true,
     val sound: Boolean = false,
     val themePref: ThemePref = ThemePref.SYSTEM,
 )
@@ -55,12 +51,8 @@ class SettingsStore(context: Context) {
     fun loadSettings(): AppSettings = AppSettings(
         autoConnect = prefs.getBoolean(KEY_AUTO_CONNECT, false),
         bootAutostart = prefs.getBoolean(KEY_BOOT_AUTOSTART, false),
-        autoReconnect = prefs.getBoolean(KEY_AUTO_RECONNECT, true),
         autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
-        dnsLeak = prefs.getBoolean(KEY_DNS_LEAK, true),
-        allowLan = prefs.getBoolean(KEY_ALLOW_LAN, false),
         haptics = prefs.getBoolean(KEY_HAPTICS, true),
-        persistentNotif = prefs.getBoolean(KEY_PERSISTENT_NOTIF, true),
         sound = prefs.getBoolean(KEY_SOUND, false),
         themePref = runCatching {
             ThemePref.valueOf(prefs.getString(KEY_THEME_PREF, ThemePref.SYSTEM.name) ?: ThemePref.SYSTEM.name)
@@ -71,12 +63,8 @@ class SettingsStore(context: Context) {
         prefs.edit {
             putBoolean(KEY_AUTO_CONNECT, settings.autoConnect)
             putBoolean(KEY_BOOT_AUTOSTART, settings.bootAutostart)
-            putBoolean(KEY_AUTO_RECONNECT, settings.autoReconnect)
             putBoolean(KEY_AUTO_UPDATE_CHECK, settings.autoUpdateCheck)
-            putBoolean(KEY_DNS_LEAK, settings.dnsLeak)
-            putBoolean(KEY_ALLOW_LAN, settings.allowLan)
             putBoolean(KEY_HAPTICS, settings.haptics)
-            putBoolean(KEY_PERSISTENT_NOTIF, settings.persistentNotif)
             putBoolean(KEY_SOUND, settings.sound)
             putString(KEY_THEME_PREF, settings.themePref.name)
         }
@@ -89,13 +77,9 @@ class SettingsStore(context: Context) {
         const val KEY_ACTIVE_PROFILE = "active_profile_id"
         const val KEY_AUTO_CONNECT = "auto_connect"
         const val KEY_BOOT_AUTOSTART = "boot_autostart"
-        const val KEY_AUTO_RECONNECT = "auto_reconnect"
         const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
         const val KEY_UPDATE_LAST_CHECK = "update_last_check"
-        const val KEY_DNS_LEAK = "dns_leak"
-        const val KEY_ALLOW_LAN = "allow_lan"
         const val KEY_HAPTICS = "haptics"
-        const val KEY_PERSISTENT_NOTIF = "persistent_notif"
         const val KEY_SOUND = "sound"
         const val KEY_THEME_PREF = "theme_pref"
     }

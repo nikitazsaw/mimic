@@ -1,7 +1,13 @@
 package app.mimic.vpn.ui
 
+import android.app.Activity
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
+import android.net.VpnService
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -68,6 +74,7 @@ import androidx.navigation.navArgument
 import app.mimic.vpn.MimicApplication
 import app.mimic.vpn.R
 import app.mimic.vpn.core.data.ThemePref
+import app.mimic.vpn.core.model.ConnectionState
 import app.mimic.vpn.core.model.Profile
 import app.mimic.vpn.core.model.Protocol
 import app.mimic.vpn.ui.components.MimicDialogOverlay
@@ -97,6 +104,7 @@ import app.mimic.vpn.ui.screens.WbChatLoginScreen
 import app.mimic.vpn.ui.theme.MimicText
 import app.mimic.vpn.ui.theme.MimicTheme
 import app.mimic.vpn.ui.theme.mimicColors
+import kotlinx.coroutines.delay
 
 private const val ROUTE_PROTOCOL = "protocol?mode={mode}"
 private const val ROUTE_ADD = "add?editId={editId}"
@@ -106,6 +114,8 @@ private const val MODE_ACTIVE = "active"
 private const val MODE_DEFAULT = "default"
 
 private val tabRoutes = MimicDestination.entries.map { it.route }.toSet()
+
+private var autoConnectHandled = false
 
 @Composable
 fun MimicRoot(viewModel: MimicViewModel) {
@@ -126,8 +136,34 @@ private fun MimicRootContent(
     uiState: MimicUiState,
 ) {
     val c = mimicColors()
-    val container = (LocalContext.current.applicationContext as MimicApplication).container
+    val context = LocalContext.current
+    val container = (context.applicationContext as MimicApplication).container
     val captchaPrompt by container.captchaUi.prompt.collectAsStateWithLifecycle()
+    val vpnConsentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) viewModel.connect()
+    }
+    LaunchedEffect(Unit) {
+        if (autoConnectHandled) return@LaunchedEffect
+        autoConnectHandled = true
+        if (!uiState.settings.autoConnect) return@LaunchedEffect
+        if (uiState.profiles.isEmpty()) return@LaunchedEffect
+        if (uiState.connectionState != ConnectionState.Disconnected) return@LaunchedEffect
+        val consent = runCatching { VpnService.prepare(context) }.getOrNull()
+        if (consent != null) vpnConsentLauncher.launch(consent) else viewModel.connect()
+    }
+    var previousConnection by remember { mutableStateOf(uiState.connectionState) }
+    LaunchedEffect(uiState.connectionState) {
+        val previous = previousConnection
+        previousConnection = uiState.connectionState
+        if (previous != ConnectionState.Connected &&
+            uiState.connectionState == ConnectionState.Connected &&
+            uiState.settings.sound
+        ) {
+            playConnectionTone()
+        }
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: MimicDestination.Home.route
@@ -727,5 +763,15 @@ private fun styledNameBody(
             withStyle(SpanStyle(color = boldColor, fontWeight = FontWeight.SemiBold)) { append(token) }
             withStyle(SpanStyle(color = normalColor)) { append(full.substring(index + token.length)) }
         }
+    }
+}
+
+private suspend fun playConnectionTone() {
+    val tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() ?: return
+    try {
+        tone.startTone(ToneGenerator.TONE_PROP_ACK, 180)
+        delay(240)
+    } finally {
+        runCatching { tone.release() }
     }
 }

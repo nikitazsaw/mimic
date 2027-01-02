@@ -288,12 +288,6 @@
     <string name="settings_backup_export_sub">Все профили в один файл с паролем</string>
     <string name="settings_backup_import_title">Импорт профилей</string>
     <string name="settings_backup_import_sub">Восстановить из файла резервной копии</string>
-    <string name="settings_auto_reconnect_title">Автопереподключение</string>
-    <string name="settings_auto_reconnect_sub">Переподключаться при обрыве</string>
-    <string name="settings_dns_leak_title">Защита от утечек DNS</string>
-    <string name="settings_dns_leak_sub">Блокировать DNS вне туннеля</string>
-    <string name="settings_allow_lan_title">Доступ к локальной сети</string>
-    <string name="settings_allow_lan_sub">Устройства в вашей Wi-Fi сети</string>
     <string name="settings_default_protocol_title">Протокол по умолчанию</string>
     <string name="settings_default_protocol_sub">Для новых профилей</string>
     <string name="settings_theme_title">Тема</string>
@@ -303,8 +297,6 @@
     <string name="settings_theme_light">Светлая</string>
     <string name="settings_haptics_title">Вибрация при подключении</string>
     <string name="settings_haptics_sub">Отклик при смене статуса</string>
-    <string name="settings_persistent_notif_title">Постоянное уведомление</string>
-    <string name="settings_persistent_notif_sub">Статус в шторке уведомлений</string>
     <string name="settings_sound_title">Звук подключения</string>
     <string name="settings_sound_sub">Звук при подключении</string>
     <string name="settings_version_title">Версия</string>

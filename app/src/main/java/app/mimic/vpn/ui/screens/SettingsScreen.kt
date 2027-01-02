@@ -140,30 +140,6 @@ fun SettingsScreen(
                 onCheckedChange = { value -> onSettingsChange { it.copy(bootAutostart = value) } },
                 divider = true,
             )
-            SettingsSwitchRow(
-                icon = MimicIcons.Refresh,
-                title = stringResource(R.string.settings_auto_reconnect_title),
-                subtitle = stringResource(R.string.settings_auto_reconnect_sub),
-                checked = settings.autoReconnect,
-                onCheckedChange = { value -> onSettingsChange { it.copy(autoReconnect = value) } },
-                divider = true,
-            )
-            SettingsSwitchRow(
-                icon = MimicIcons.Globe,
-                title = stringResource(R.string.settings_dns_leak_title),
-                subtitle = stringResource(R.string.settings_dns_leak_sub),
-                checked = settings.dnsLeak,
-                onCheckedChange = { value -> onSettingsChange { it.copy(dnsLeak = value) } },
-                divider = true,
-            )
-            SettingsSwitchRow(
-                icon = MimicIcons.Lan,
-                title = stringResource(R.string.settings_allow_lan_title),
-                subtitle = stringResource(R.string.settings_allow_lan_sub),
-                checked = settings.allowLan,
-                onCheckedChange = { value -> onSettingsChange { it.copy(allowLan = value) } },
-                divider = true,
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -277,19 +253,11 @@ fun SettingsScreen(
 
         SettingsGroup(title = stringResource(R.string.settings_group_notifications)) {
             SettingsSwitchRow(
-                icon = MimicIcons.Bell,
-                title = stringResource(R.string.settings_persistent_notif_title),
-                subtitle = stringResource(R.string.settings_persistent_notif_sub),
-                checked = settings.persistentNotif,
-                onCheckedChange = { value -> onSettingsChange { it.copy(persistentNotif = value) } },
-            )
-            SettingsSwitchRow(
                 icon = MimicIcons.Volume,
                 title = stringResource(R.string.settings_sound_title),
                 subtitle = stringResource(R.string.settings_sound_sub),
                 checked = settings.sound,
                 onCheckedChange = { value -> onSettingsChange { it.copy(sound = value) } },
-                divider = true,
             )
         }
 
