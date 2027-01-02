@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -491,6 +492,13 @@ private fun SettingsSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .then(
                 if (divider) {
                     Modifier.drawBehind {
@@ -527,7 +535,7 @@ private fun SettingsSwitchRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        MimicSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        MimicSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

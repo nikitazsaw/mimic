@@ -155,11 +155,13 @@ private fun MimicRootContent(
     fun openAddForm(editId: String? = null) {
         viewModel.openAddForm(editId)
         val route = if (editId == null) "add" else "add?editId=${Uri.encode(editId)}"
-        navController.navigate(route)
+        navController.navigate(route) { launchSingleTop = true }
     }
 
     fun openProtocolPicker(forDefault: Boolean) {
-        navController.navigate("protocol?mode=${if (forDefault) MODE_DEFAULT else MODE_ACTIVE}")
+        navController.navigate("protocol?mode=${if (forDefault) MODE_DEFAULT else MODE_ACTIVE}") {
+            launchSingleTop = true
+        }
     }
 
     fun cancelAdd() {
@@ -183,13 +185,16 @@ private fun MimicRootContent(
         }
     }
 
-    val overlayOpen = uiState.dialog != null || uiState.addProtocolSheetOpen || uiState.sheetProfileId != null
-    BackHandler(enabled = overlayOpen) {
-        when {
-            uiState.dialog != null -> viewModel.closeDialog()
-            uiState.addProtocolSheetOpen -> viewModel.closeAddProtocolSheet()
-            uiState.sheetProfileId != null -> viewModel.closeProfileSheet()
-        }
+    // Композируются только когда оверлей открыт, чтобы обработчик встал последним
+    // в диспетчере «Назад» и закрывал оверлей раньше экранного BackHandler.
+    if (uiState.dialog != null) {
+        BackHandler { viewModel.closeDialog() }
+    }
+    if (uiState.addProtocolSheetOpen) {
+        BackHandler { viewModel.closeAddProtocolSheet() }
+    }
+    if (uiState.sheetProfileId != null) {
+        BackHandler { viewModel.closeProfileSheet() }
     }
 
     Box(

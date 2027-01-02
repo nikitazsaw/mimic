@@ -19,6 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -47,6 +51,12 @@ fun ProtocolPickerScreen(
         uiState.defaultProtocol
     } else {
         uiState.activeProfile?.protocol ?: uiState.defaultProtocol
+    }
+    var picked by remember { mutableStateOf(false) }
+    fun select(protocol: Protocol) {
+        if (picked) return
+        picked = true
+        onSelect(protocol)
     }
 
     Column(
@@ -123,7 +133,7 @@ fun ProtocolPickerScreen(
                         ProtocolCard(
                             protocol = protocol,
                             selected = current == protocol,
-                            onClick = { onSelect(protocol) },
+                            onClick = { select(protocol) },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -134,7 +144,7 @@ fun ProtocolPickerScreen(
             ProtocolCard(
                 protocol = Protocol.TOTS_VK_WORKSPACE_MAX,
                 selected = current == Protocol.TOTS_VK_WORKSPACE_MAX,
-                onClick = { onSelect(Protocol.TOTS_VK_WORKSPACE_MAX) },
+                onClick = { select(Protocol.TOTS_VK_WORKSPACE_MAX) },
                 wide = true,
             )
         }

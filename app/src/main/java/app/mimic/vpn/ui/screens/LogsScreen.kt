@@ -70,6 +70,8 @@ import app.mimic.vpn.ui.model.ui
 import app.mimic.vpn.ui.theme.MimicText
 import app.mimic.vpn.ui.theme.MimicPalette
 import app.mimic.vpn.ui.theme.mimicColors
+import app.mimic.vpn.ui.util.countLogLevels
+import app.mimic.vpn.ui.util.filterLogEntries
 import app.mimic.vpn.ui.util.formatDuration
 import app.mimic.vpn.ui.util.formatLogTime
 import kotlinx.coroutines.delay
@@ -85,22 +87,8 @@ fun LogsScreen(
     val c = mimicColors()
     val entries = uiState.logs
     val filter = uiState.logFilter
-    val counts = remember(entries) {
-        LogCounts(
-            all = entries.size,
-            info = entries.count { it.level == LogLevel.INFO },
-            warn = entries.count { it.level == LogLevel.WARN },
-            error = entries.count { it.level == LogLevel.ERROR },
-        )
-    }
-    val rows = remember(entries, filter) {
-        when (filter) {
-            LogFilter.ALL -> entries
-            LogFilter.INFO -> entries.filter { it.level == LogLevel.INFO }
-            LogFilter.WARN -> entries.filter { it.level == LogLevel.WARN }
-            LogFilter.ERROR -> entries.filter { it.level == LogLevel.ERROR }
-        }
-    }
+    val counts = remember(entries) { countLogLevels(entries) }
+    val rows = remember(entries, filter) { filterLogEntries(entries, filter) }
 
     val knownIds = remember { mutableSetOf<Long>() }
     val freshIds = remember { mutableStateMapOf<Long, Boolean>() }
@@ -225,7 +213,10 @@ fun LogsScreen(
                 .padding(bottom = 14.dp),
         ) {
             if (rows.isEmpty()) {
-                EmptyLogsCard(onShowAll = { onFilterChange(LogFilter.ALL) })
+                EmptyLogsCard(
+                    showAll = filter != LogFilter.ALL,
+                    onShowAll = { onFilterChange(LogFilter.ALL) },
+                )
             } else {
                 val shape = RoundedCornerShape(22.dp)
                 Column(
@@ -249,13 +240,6 @@ fun LogsScreen(
         }
     }
 }
-
-private data class LogCounts(
-    val all: Int,
-    val info: Int,
-    val warn: Int,
-    val error: Int,
-)
 
 @Composable
 private fun LogsSummaryCard(uiState: MimicUiState) {
@@ -356,7 +340,7 @@ private fun LogsSummaryCard(uiState: MimicUiState) {
 }
 
 @Composable
-private fun EmptyLogsCard(onShowAll: () -> Unit) {
+private fun EmptyLogsCard(showAll: Boolean, onShowAll: () -> Unit) {
     val c = mimicColors()
     val shape = RoundedCornerShape(22.dp)
     Column(
@@ -390,13 +374,15 @@ private fun EmptyLogsCard(onShowAll: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 260.dp),
         )
-        Spacer(Modifier.height(12.dp))
-        MimicButton(
-            text = stringResource(R.string.logs_show_all),
-            onClick = onShowAll,
-            style = MimicButtonStyle.Soft,
-            small = true,
-        )
+        if (showAll) {
+            Spacer(Modifier.height(12.dp))
+            MimicButton(
+                text = stringResource(R.string.logs_show_all),
+                onClick = onShowAll,
+                style = MimicButtonStyle.Soft,
+                small = true,
+            )
+        }
     }
 }
 

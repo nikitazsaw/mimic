@@ -145,7 +145,7 @@ fun MimicTextField(
 @Composable
 fun MimicSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
@@ -175,20 +175,25 @@ fun MimicSwitch(
         label = "switchOffset",
     )
     val shape = RoundedCornerShape(999.dp)
+    val toggleModifier = if (onCheckedChange != null) {
+        Modifier.toggleable(
+            value = checked,
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        )
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .size(width = 46.dp, height = 28.dp)
             .clip(shape)
             .background(trackColor)
             .border(1.dp, borderColor, shape)
-            .toggleable(
-                value = checked,
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            ),
+            .then(toggleModifier),
     ) {
         Box(
             modifier = Modifier

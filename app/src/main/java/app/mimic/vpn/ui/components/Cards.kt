@@ -355,6 +355,7 @@ fun ProfileRow(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         role = Role.Button,
+                        onClickLabel = activateCd,
                         onClick = onActivate,
                     )
                     .padding(start = 13.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
@@ -416,6 +417,7 @@ fun ProfileRow(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         role = Role.Button,
+                        onClickLabel = moreCd,
                         onClick = onMore,
                     )
                     .drawBehind {
