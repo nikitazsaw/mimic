@@ -13,8 +13,8 @@ android {
         applicationId = "app.mimic.vpn"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.1.10"
+        versionCode = 12
+        versionName = "0.1.11"
     }
 
     val signingKeystore = System.getenv("SIGNING_KEYSTORE")?.takeIf { it.isNotBlank() }
