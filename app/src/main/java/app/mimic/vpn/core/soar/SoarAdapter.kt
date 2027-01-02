@@ -7,7 +7,10 @@ import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.transport.SOCKS_START_TIMEOUT_MESSAGE
 import app.mimic.vpn.core.transport.SocksTunBridge
+import app.mimic.vpn.core.transport.isCoreProblemLine
+import app.mimic.vpn.core.transport.socksStartupError
 import app.mimic.vpn.core.transport.SystemResolvers
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportStatus
@@ -152,21 +155,28 @@ class SoarAdapter(
 
     private fun waitSocksReady(socksPort: Int) {
         val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
-        var lastError: IOException? = null
         while (System.currentTimeMillis() < deadline && !stopping.get()) {
             failure.get()?.let { throw IOException(it) }
             if (process?.isAlive == false) {
-                throw IOException(failure.get() ?: lastErrorLine.get() ?: SoarErrorMessages.processExited(-1))
+                throw IOException(startupError(processExit = -1))
             }
             try {
                 if (SoarBridgeProbe.ready(socksPort, socksUser, socksPassword, SOCKS_PROBE_TIMEOUT_MS)) return
-            } catch (e: IOException) {
-                lastError = e
+            } catch (_: IOException) {
             }
             runCatching { Thread.sleep(SOCKS_PROBE_INTERVAL_MS) }
         }
-        throw IOException(failure.get() ?: lastError?.message?.takeIf { it.isNotBlank() } ?: SoarErrorMessages.CORE_TIMEOUT)
+        throw IOException(startupError(processExit = null))
     }
+
+    /** Понятная пользователю причина, по которой ядро не открыло SOCKS-порт. */
+    private fun startupError(processExit: Int?): String = socksStartupError(
+        failure = failure.get(),
+        lastCoreErrorLine = lastErrorLine.get(),
+        processExit = processExit,
+        processExitedMessage = SoarErrorMessages::processExited,
+        timeoutMessage = SOCKS_START_TIMEOUT_MESSAGE,
+    )
 
     private fun resolveBinary(): File {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
@@ -204,7 +214,7 @@ class SoarAdapter(
             val detail = cleaned.removePrefix("Soar:").trim()
             if (detail.isNotEmpty()) failure.compareAndSet(null, SoarErrorMessages.coreError(detail))
         }
-        if (lower.contains("fatal") || lower.contains("error")) {
+        if (isCoreProblemLine(cleaned)) {
             lastErrorLine.compareAndSet(null, cleaned)
         }
         logs.log(TAG, cleaned)

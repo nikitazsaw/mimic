@@ -196,8 +196,13 @@ internal fun buildBridgeYaml(
     yaml.append("  port: $socksPort\n")
     yaml.append("  address: $socksAddress\n")
     yaml.append("  udp: $udpMode\n")
-    if (socksUser.isNotEmpty()) yaml.append("  username: '$socksUser'\n")
-    if (socksPassword.isNotEmpty()) yaml.append("  password: '$socksPassword'\n")
+    // hev-config.c отвергает конфиг целиком, если задан только один из пары
+    // username/password ("Must be set both socks5 username and password!"),
+    // поэтому пишем пару только когда оба непустые.
+    if (socksUser.isNotEmpty() && socksPassword.isNotEmpty()) {
+        yaml.append("  username: ").append(yamlScalar(socksUser)).append('\n')
+        yaml.append("  password: ").append(yamlScalar(socksPassword)).append('\n')
+    }
     if (mapDns) {
         yaml.append("mapdns:\n")
         yaml.append("  address: $MAPDNS_ADDRESS\n")
@@ -211,6 +216,73 @@ internal fun buildBridgeYaml(
     yaml.append("  connect-timeout: 15000\n")
     return yaml.toString()
 }
+
+/**
+ * YAML-скаляр для строки из настроек (username/password SOCKS5): libyaml
+ * разбирает одинарные кавычки с удвоением (`''`), а переводы строк и
+ * управляющие символы в одинарном стиле не представимы — такие значения
+ * пишутся в двойных кавычках с escape-последовательностями, чтобы конфиг
+ * hev не ломался ни при каких логине и пароле.
+ */
+internal fun yamlScalar(value: String): String {
+    val plain = value.none { ch ->
+        ch == '\'' || ch == '\n' || ch == '\r' || ch == '\t' || ch.code < 0x20 || ch.code == 0x7F
+    }
+    if (plain) return "'$value'"
+    return buildString(value.length + 2) {
+        append('"')
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (ch.code < 0x20 || ch.code == 0x7F) {
+                    append("\\x").append(ch.code.toString(16).padStart(2, '0'))
+                } else {
+                    append(ch)
+                }
+            }
+        }
+        append('"')
+    }
+}
+
+/**
+ * Сообщение о сбое старта ядра, не открывшего SOCKS-порт. Приоритет:
+ * фатальная причина (неверный пароль, капча), затем содержательная строка
+ * лога ядра (WRAP_AUTH_TIMEOUT, отказ сервера), затем факт выхода процесса,
+ * иначе — понятный таймаут. Сырое сообщение Java-исключения сокета
+ * (ECONNREFUSED / connect failed) сюда не попадает и в UI не выводится.
+ */
+internal fun socksStartupError(
+    failure: String?,
+    lastCoreErrorLine: String?,
+    processExit: Int?,
+    processExitedMessage: (Int) -> String,
+    timeoutMessage: String,
+): String {
+    failure?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    lastCoreErrorLine?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    if (processExit != null) return processExitedMessage(processExit)
+    return timeoutMessage
+}
+
+/** Строка вывода ядра, похожая на причину сбоя (для диагностического сообщения). */
+internal fun isCoreProblemLine(line: String): Boolean {
+    val lower = line.lowercase()
+    return PROBLEM_MARKERS.any { lower.contains(it) }
+}
+
+private val PROBLEM_MARKERS = listOf(
+    "error", "fatal", "timeout", "timed out", "fail", "refused", "denied",
+    "invalid", "wrong", "unreachable", "ошибк", "неверн", "таймаут", "не удал",
+)
+
+/** Русское сообщение, когда ядро так и не открыло SOCKS-порт за отведённое время. */
+internal const val SOCKS_START_TIMEOUT_MESSAGE =
+    "Ядро не подняло туннель: сервер не ответил — проверьте адрес, порт и пароль"
 
 /**
  * Порядок элементов hev TProxyGetStats: [tx_packets, tx_bytes, rx_packets, rx_bytes].

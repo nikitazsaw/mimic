@@ -12,7 +12,10 @@ import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.transport.SOCKS_START_TIMEOUT_MESSAGE
 import app.mimic.vpn.core.transport.SocksTunBridge
+import app.mimic.vpn.core.transport.isCoreProblemLine
+import app.mimic.vpn.core.transport.socksStartupError
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportStatus
 import app.mimic.vpn.core.transport.TunConfig
@@ -169,14 +172,13 @@ class CsqttAdapter(
         val startedAt = System.currentTimeMillis()
         var pausedMs = 0L
         var lastTick = startedAt
-        var lastError: IOException? = null
         while (!stopping.get()) {
             val now = System.currentTimeMillis()
             if (captcha.waiting) pausedMs += now - lastTick
             lastTick = now
             if (now - startedAt - pausedMs >= START_TIMEOUT_MS) break
             if (process?.isAlive == false) {
-                throw IOException(failure.get() ?: lastErrorLine.get() ?: CsqttErrorMessages.processExited(-1))
+                throw IOException(startupError(processExit = -1))
             }
             try {
                 Socket().use { socket ->
@@ -184,12 +186,20 @@ class CsqttAdapter(
                 }
                 return
             } catch (e: IOException) {
-                lastError = e
                 runCatching { Thread.sleep(SOCKS_PROBE_INTERVAL_MS) }
             }
         }
-        throw IOException(failure.get() ?: lastError?.message?.takeIf { it.isNotBlank() } ?: CsqttErrorMessages.CORE_TIMEOUT)
+        throw IOException(startupError(processExit = null))
     }
+
+    /** Понятная пользователю причина, по которой ядро не открыло SOCKS-порт. */
+    private fun startupError(processExit: Int?): String = socksStartupError(
+        failure = failure.get(),
+        lastCoreErrorLine = lastErrorLine.get(),
+        processExit = processExit,
+        processExitedMessage = CsqttErrorMessages::processExited,
+        timeoutMessage = SOCKS_START_TIMEOUT_MESSAGE,
+    )
 
     private fun sendStdin(line: String) {
         val out = stdin ?: return
@@ -246,10 +256,10 @@ class CsqttAdapter(
 
             else -> null
         }
-        if (lower.contains("fatal") || lower.contains("error")) {
+        if (isCoreProblemLine(cleaned)) {
             lastErrorLine.compareAndSet(null, cleaned)
         }
-        if (fatal != null) fail(fatal)
+        if (fatal != null && state.get() == TransportStatus.STARTING) fail(fatal)
         logs.log(TAG, cleaned)
     }
 

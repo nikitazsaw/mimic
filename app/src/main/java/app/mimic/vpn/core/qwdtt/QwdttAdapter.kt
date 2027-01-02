@@ -12,7 +12,10 @@ import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.transport.SOCKS_START_TIMEOUT_MESSAGE
 import app.mimic.vpn.core.transport.SocksTunBridge
+import app.mimic.vpn.core.transport.isCoreProblemLine
+import app.mimic.vpn.core.transport.socksStartupError
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportStatus
 import app.mimic.vpn.core.transport.TunConfig
@@ -162,6 +165,7 @@ class QwdttAdapter(
         )
         newBridge.start()
         bridge = newBridge
+        readyLatch.countDown()
     }
 
     private fun newSessionDir(): File {
@@ -193,14 +197,13 @@ class QwdttAdapter(
         val startedAt = System.currentTimeMillis()
         var pausedMs = 0L
         var lastTick = startedAt
-        var lastError: IOException? = null
         while (!stopping.get()) {
             val now = System.currentTimeMillis()
             if (captcha.waiting) pausedMs += now - lastTick
             lastTick = now
             if (now - startedAt - pausedMs >= START_TIMEOUT_MS) break
             if (process?.isAlive == false) {
-                throw IOException(failure.get() ?: lastErrorLine.get() ?: QwdttErrorMessages.processExited(-1))
+                throw IOException(startupError(processExit = -1))
             }
             try {
                 Socket().use { socket ->
@@ -208,12 +211,20 @@ class QwdttAdapter(
                 }
                 return
             } catch (e: IOException) {
-                lastError = e
                 runCatching { Thread.sleep(SOCKS_PROBE_INTERVAL_MS) }
             }
         }
-        throw IOException(failure.get() ?: lastError?.message?.takeIf { it.isNotBlank() } ?: QwdttErrorMessages.CORE_TIMEOUT)
+        throw IOException(startupError(processExit = null))
     }
+
+    /** Понятная пользователю причина, по которой ядро не открыло SOCKS-порт. */
+    private fun startupError(processExit: Int?): String = socksStartupError(
+        failure = failure.get(),
+        lastCoreErrorLine = lastErrorLine.get(),
+        processExit = processExit,
+        processExitedMessage = QwdttErrorMessages::processExited,
+        timeoutMessage = SOCKS_START_TIMEOUT_MESSAGE,
+    )
 
     private fun sendStdin(line: String) {
         val out = stdin ?: return
@@ -278,7 +289,7 @@ class QwdttAdapter(
 
             else -> null
         }
-        if (lower.contains("fatal") || lower.contains("error")) {
+        if (isCoreProblemLine(cleaned)) {
             lastErrorLine.compareAndSet(null, cleaned)
         }
         if (fatal != null && readyLatch.count != 0L) failStart(fatal)
@@ -310,7 +321,7 @@ class QwdttAdapter(
 
     private fun sendCommand(command: String) {
         val out = stdin ?: return
-        synchronized(this) {
+        synchronized(stdinLock) {
             runCatching {
                 out.write((command + "\n").toByteArray(Charsets.UTF_8))
                 out.flush()

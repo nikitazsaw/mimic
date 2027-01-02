@@ -69,6 +69,31 @@ class BridgeYamlTest {
     }
 
     @Test
+    fun escapesQuotesNewlinesAndControlCharsInCredentials() {
+        val quoted = yaml(user = "o'brien", pass = "p\"a\\s\ns\ttrue")
+        assertTrue(quoted.contains("  username: \"o'brien\"\n"))
+        assertTrue(quoted.contains("  password: \"p\\\"a\\\\s\\ns\\ttrue\"\n"))
+        // Внутри значения не должно остаться настоящего перевода строки — иначе YAML ломается.
+        val passwordLine = quoted.lines().first { it.startsWith("  password: ") }
+        assertEquals(1, quoted.lines().count { it.startsWith("  password: ") })
+        assertTrue(passwordLine.endsWith("\""))
+
+        val control = yaml(user = "u\u0001", pass = "p")
+        assertTrue(control.contains("  username: \"u\\x01\"\n"))
+    }
+
+    @Test
+    fun omitsCredentialsUnlessBothAreSet() {
+        // hev-config.c: "Must be set both socks5 username and password!" — одиночный ключ ломает конфиг.
+        val onlyUser = yaml(user = "mimic", pass = "")
+        assertFalse(onlyUser.contains("username:"))
+        assertFalse(onlyUser.contains("password:"))
+        val onlyPass = yaml(user = "", pass = "secret")
+        assertFalse(onlyPass.contains("username:"))
+        assertFalse(onlyPass.contains("password:"))
+    }
+
+    @Test
     fun omitsEmptyCredentialsAndHonoursUdpMode() {
         val text = yaml(user = "", pass = "", udp = "none")
         assertFalse(text.contains("username:"))

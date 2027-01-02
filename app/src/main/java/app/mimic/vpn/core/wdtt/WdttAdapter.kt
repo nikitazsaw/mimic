@@ -1,6 +1,7 @@
 package app.mimic.vpn.core.wdtt
 
 import android.content.Context
+import android.content.Intent
 import android.os.ParcelFileDescriptor
 import app.mimic.vpn.MimicApplication
 import app.mimic.vpn.core.captcha.CaptchaBridge
@@ -11,11 +12,16 @@ import app.mimic.vpn.core.log.LogLevel
 import app.mimic.vpn.core.log.LogRedactor
 import app.mimic.vpn.core.log.LogRepository
 import app.mimic.vpn.core.model.Protocol
+import app.mimic.vpn.core.transport.SOCKS_START_TIMEOUT_MESSAGE
 import app.mimic.vpn.core.transport.SocksTunBridge
+import app.mimic.vpn.core.transport.isCoreProblemLine
+import app.mimic.vpn.core.transport.socksStartupError
 import app.mimic.vpn.core.transport.TunConfig
 import app.mimic.vpn.core.transport.TunProvider
 import app.mimic.vpn.core.transport.Transport
 import app.mimic.vpn.core.transport.TransportStatus
+import app.mimic.vpn.core.vpn.MimicVpnService
+import app.mimic.vpn.core.vpn.VpnStatusStore
 import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
@@ -47,8 +53,10 @@ class WdttAdapter(
 
     private val state = AtomicReference(TransportStatus.STOPPED)
     private val stopping = AtomicBoolean(false)
+    private val runtimeFatalSent = AtomicBoolean(false)
     private val ready = CountDownLatch(1)
     private val failure = AtomicReference<String?>(null)
+    private val lastErrorLine = AtomicReference<String?>(null)
     private lateinit var redactor: LogRedactor
     private val captcha = CaptchaBridge(
         client = CaptchaClient.WDTTPLUS,
@@ -139,7 +147,15 @@ class WdttAdapter(
                 }
             }
             if (!isReady) {
-                throw IOException(failure.get() ?: WdttErrorMessages.CORE_TIMEOUT)
+                throw IOException(
+                    socksStartupError(
+                        failure = failure.get(),
+                        lastCoreErrorLine = lastErrorLine.get(),
+                        processExit = null,
+                        processExitedMessage = { "Ядро WDTT завершилось (код $it)" },
+                        timeoutMessage = SOCKS_START_TIMEOUT_MESSAGE,
+                    ),
+                )
             }
             failure.get()?.let { throw IOException(it) }
             val fd = tunProvider.establish(tunConfig)
@@ -205,14 +221,38 @@ class WdttAdapter(
             captcha.close()
         }
         val code = runCatching { proc.waitFor() }.getOrDefault(-1)
-        if (!stopping.get() && ready.count != 0L) {
-            fail("Ядро WDTT завершилось до готовности (код $code)")
+        handleProcessExit(code)
+    }
+
+    private fun handleProcessExit(exitCode: Int) {
+        if (stopping.get() || failure.get() != null) return
+        if (ready.count != 0L) {
+            fail("Ядро WDTT завершилось до готовности (код $exitCode)")
+            return
+        }
+        val suffix = if (exitCode >= 0) " (код $exitCode)" else ""
+        runtimeFatal(WdttErrorMessages.CONNECTION_LOST + suffix)
+    }
+
+    private fun runtimeFatal(message: String) {
+        if (stopping.get()) return
+        if (!runtimeFatalSent.compareAndSet(false, true)) return
+        state.set(TransportStatus.FAILED)
+        logs.log(TAG, message, LogLevel.ERROR)
+        VpnStatusStore.setError(message, protocol)
+        runCatching {
+            context.stopService(Intent(context, MimicVpnService::class.java))
+        }.onFailure {
+            logs.log(TAG, "Не удалось остановить VPN-сервис: ${it.message}", LogLevel.WARN)
         }
     }
 
     private fun handleLine(line: String) {
         if (captcha.accept(line)) return
         val cleaned = redactor.redact(line)
+        if (isCoreProblemLine(cleaned)) {
+            lastErrorLine.compareAndSet(null, cleaned)
+        }
         if (cleaned.contains("LISTEN") || cleaned.contains("ready")) {
             ready.countDown()
         }
