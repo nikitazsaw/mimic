@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -48,11 +49,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.net.InetAddress
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
@@ -102,6 +105,12 @@ class MimicVpnService : VpnService() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkThread: HandlerThread? = null
 
+    private val autoReconnectPolicy = AutoReconnectPolicy()
+    private var autoReconnectState = AutoReconnectState()
+    private var reconnectJob: Job? = null
+    private var lastProtocol: Protocol? = null
+    private var lastProfileId: String? = null
+
     @Volatile
     private var foregroundStarted = false
 
@@ -124,12 +133,20 @@ class MimicVpnService : VpnService() {
             ACTION_CONNECT -> {
                 val protocol = Protocol.fromId(intent.getStringExtra(EXTRA_PROTOCOL_ID)) ?: Protocol.DEFAULT
                 val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
+                cancelReconnectJob()
+                autoReconnectState = AutoReconnectState()
+                lastProtocol = protocol
+                lastProfileId = profileId
                 val generation = tunnelGeneration.incrementAndGet()
                 promoteToForeground(buildNotification(VpnStatus(ConnectionState.Connecting, protocol)))
                 scope.launch { connect(protocol, profileId, generation) }
             }
 
             ACTION_DISCONNECT -> {
+                cancelReconnectJob()
+                autoReconnectState = autoReconnectPolicy.onUserDisconnected(autoReconnectState).state
+                lastProtocol = null
+                lastProfileId = null
                 tunnelGeneration.incrementAndGet()
                 cancelPendingConnectStatus()
                 promoteToForeground(
@@ -152,6 +169,10 @@ class MimicVpnService : VpnService() {
 
     override fun onRevoke() {
         logs.log(TAG, "VPN отозван системой", LogLevel.WARN)
+        cancelReconnectJob()
+        autoReconnectState = autoReconnectPolicy.onUserDisconnected(autoReconnectState).state
+        lastProtocol = null
+        lastProfileId = null
         tunnelGeneration.incrementAndGet()
         cancelPendingConnectStatus()
         scope.launch { disconnect(userInitiated = false) }
@@ -169,6 +190,8 @@ class MimicVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        cancelReconnectJob()
+        autoReconnectState = AutoReconnectState()
         notificationJob?.cancel()
         scope.cancel()
         unregisterUnderlyingNetworkCallback()
@@ -182,10 +205,16 @@ class MimicVpnService : VpnService() {
         super.onDestroy()
     }
 
-    private suspend fun connect(protocol: Protocol, profileId: String?, generation: Long) = tunnelMutex.withLock {
+    private suspend fun connect(
+        protocol: Protocol,
+        profileId: String?,
+        generation: Long,
+        force: Boolean = false,
+    ) = tunnelMutex.withLock {
         if (tunnelGeneration.get() != generation) return@withLock
         val status = VpnStatusStore.status.value
-        if (status.state == ConnectionState.Connected &&
+        if (!force &&
+            status.state == ConnectionState.Connected &&
             currentProtocol == protocol &&
             transport?.status() == TransportStatus.RUNNING
         ) {
@@ -348,6 +377,7 @@ class MimicVpnService : VpnService() {
                 return@withLock
             }
             VpnStatusStore.setConnected(protocol, System.currentTimeMillis())
+            autoReconnectState = autoReconnectPolicy.onConnected(autoReconnectState).state
             val tunConfig = lastTunConfig ?: TunConfig.default()
             logs.log(
                 TAG,
@@ -362,9 +392,22 @@ class MimicVpnService : VpnService() {
             if (tunnelGeneration.get() != generation) return@withLock
             val message = e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.error_vpn_unknown)
             logs.log(TAG, "Ошибка подключения: $message", LogLevel.ERROR)
-            VpnStatusStore.setError(message, protocol)
-            stopForegroundCompat()
-            stopSelf()
+            val step = autoReconnectPolicy.onAttemptFailed(autoReconnectState, autoReconnectEnabled())
+            autoReconnectState = step.state
+            val action = step.action
+            if (action is AutoReconnectAction.Schedule) {
+                logs.log(
+                    TAG,
+                    "Автопереподключение: повтор через ${action.delayMs / 1000} с " +
+                        "(попытка ${action.attempt} из ${autoReconnectPolicy.maxAttempts})",
+                    LogLevel.WARN,
+                )
+                scheduleReconnect(action.attempt, action.delayMs)
+            } else {
+                VpnStatusStore.setError(message, protocol)
+                stopForegroundCompat()
+                stopSelf()
+            }
         }
     }
 
@@ -384,7 +427,8 @@ class MimicVpnService : VpnService() {
     }
 
     private fun establishTun(config: TunConfig): ParcelFileDescriptor {
-        val plan = config.plan()
+        val effective = config.copy(allowLan = lanBypassEnabled())
+        val plan = effective.plan()
         val builder = Builder()
             .setSession(config.sessionName)
             .setMtu(config.mtu)
@@ -393,6 +437,11 @@ class MimicVpnService : VpnService() {
         }
         plan.routes.forEach { route ->
             builder.addRoute(route.address, route.prefixLength)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            plan.excludedRoutes.forEach { route ->
+                builder.excludeRoute(IpPrefix(InetAddress.getByName(route.address), route.prefixLength))
+            }
         }
         plan.dnsServers.forEach { dns ->
             builder.addDnsServer(dns)
@@ -415,7 +464,7 @@ class MimicVpnService : VpnService() {
         val fd = builder.establish()
             ?: throw IOException(getString(R.string.error_vpn_establish_null))
         tun = fd
-        lastTunConfig = config
+        lastTunConfig = effective
         // Сеть могла смениться или пропасть, пока строился Builder: синхронизируем живой VPN.
         applyUnderlyingNetworks(underlyingNetworks.current()?.let { arrayOf(it) })
         return fd
@@ -473,17 +522,82 @@ class MimicVpnService : VpnService() {
         val update = underlyingNetworks.onAvailable(network)
         if (update is UnderlyingNetworkUpdate.Set) {
             applyUnderlyingNetworks(arrayOf(update.network))
+            onUnderlyingNetworkEvent(lost = false)
         }
     }
 
     private fun handleNetworkLost(network: Network) {
-        // В onLost capabilities сети уже может не быть, поэтому фильтруем только onAvailable:
+        // В onLost capabilities сети уже может быть не было, поэтому фильтруем только onAvailable:
         // трекер сам игнорирует потерю сети, которая не была опорной.
         val update = underlyingNetworks.onLost(network)
         if (update is UnderlyingNetworkUpdate.Clear) {
             applyUnderlyingNetworks(null)
+            onUnderlyingNetworkEvent(lost = true)
         }
     }
+
+    /**
+     * Опорная сеть пропала или сменилась (Wi-Fi ↔ мобильный): если VPN был Connected
+     * и автопереподключение включено, переподключаемся с тем же профилем.
+     */
+    private fun onUnderlyingNetworkEvent(lost: Boolean) {
+        val enabled = autoReconnectEnabled()
+        val step = when {
+            lost -> autoReconnectPolicy.onNetworkLost(autoReconnectState, enabled)
+            autoReconnectState.pending -> autoReconnectPolicy.onNetworkAvailable(autoReconnectState, enabled)
+            else -> autoReconnectPolicy.onNetworkLost(autoReconnectState, enabled)
+        }
+        autoReconnectState = step.state
+        when (val action = step.action) {
+            is AutoReconnectAction.Schedule -> scheduleReconnect(action.attempt, action.delayMs)
+            AutoReconnectAction.ReconnectNow -> {
+                cancelReconnectJob()
+                startReconnectAttempt(autoReconnectState.attempts)
+            }
+            AutoReconnectAction.Cancel -> cancelReconnectJob()
+            AutoReconnectAction.GiveUp, AutoReconnectAction.None -> Unit
+        }
+    }
+
+    private fun scheduleReconnect(attempt: Int, delayMs: Long) {
+        reconnectJob?.cancel()
+        reconnectJob = scope.launch {
+            delay(delayMs)
+            reconnectJob = null
+            startReconnectAttempt(attempt)
+        }
+    }
+
+    private fun startReconnectAttempt(attempt: Int) {
+        val protocol = lastProtocol ?: return
+        if (autoReconnectState.userDisconnected || !autoReconnectEnabled()) {
+            autoReconnectState = AutoReconnectState()
+            return
+        }
+        val profileLabel = getString(protocol.titleRes)
+        logs.log(
+            TAG,
+            "Автопереподключение (попытка $attempt из ${autoReconnectPolicy.maxAttempts}): $profileLabel",
+            LogLevel.INFO,
+        )
+        val generation = tunnelGeneration.incrementAndGet()
+        promoteToForeground(buildNotification(VpnStatus(ConnectionState.Connecting, protocol)))
+        scope.launch { connect(protocol, lastProfileId, generation, force = true) }
+    }
+
+    private fun cancelReconnectJob() {
+        reconnectJob?.cancel()
+        reconnectJob = null
+    }
+
+    private fun autoReconnectEnabled(): Boolean =
+        runCatching { (application as MimicApplication).container.settings.loadSettings().autoReconnect }
+            .getOrDefault(false)
+
+    private fun lanBypassEnabled(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            runCatching { (application as MimicApplication).container.settings.loadSettings().allowLan }
+                .getOrDefault(false)
 
     private fun isUnderlyingNetwork(network: Network): Boolean {
         val manager = connectivityManager() ?: return false

@@ -276,6 +276,10 @@
     <string name="settings_group_about">О приложении</string>
     <string name="settings_auto_connect_title">Автоподключение</string>
     <string name="settings_auto_connect_sub">Подключаться при запуске</string>
+    <string name="settings_auto_reconnect_title">Автопереподключение</string>
+    <string name="settings_auto_reconnect_sub">Переподключаться при обрыве сети</string>
+    <string name="settings_allow_lan_title">Доступ к локальной сети</string>
+    <string name="settings_allow_lan_sub">LAN-адреса в обход VPN</string>
     <string name="settings_boot_autostart_title">Автозапуск при загрузке</string>
     <string name="settings_boot_autostart_sub">Подключать активный профиль после перезагрузки</string>
     <string name="settings_group_updates">Обновления</string>

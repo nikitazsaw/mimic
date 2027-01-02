@@ -149,6 +149,62 @@ class TunConfigPlanTest {
     }
 
     @Test
+    fun allowLanOffHasNoExcludedRoutes() {
+        val plan = TunConfig.default().plan()
+        assertTrue(plan.excludedRoutes.isEmpty())
+    }
+
+    @Test
+    fun allowLanExcludesPrivateAndMulticastRoutesWithoutBreakingDefault() {
+        val plan = TunConfig.default().copy(allowLan = true).plan()
+        assertEquals(
+            listOf(
+                TunRoute("10.0.0.0", 8),
+                TunRoute("172.16.0.0", 12),
+                TunRoute("192.168.0.0", 16),
+                TunRoute("169.254.0.0", 16),
+                TunRoute("224.0.0.0", 4),
+            ),
+            plan.excludedRoutes,
+        )
+        // Маршруты в TUN и DNS не меняются: 0.0.0.0/0 остаётся, LAN лишь исключён из VPN.
+        assertEquals(listOf(TunRoute("0.0.0.0", 0)), plan.routes)
+        assertEquals(listOf("1.1.1.1", "8.8.8.8"), plan.dnsServers)
+        assertFalse(plan.ipv6Enabled)
+    }
+
+    @Test
+    fun allowLanAddsIpv6MulticastExclusionOnlyWithIpv6Address() {
+        val ipv4Only = TunConfig.default().copy(
+            allowLan = true,
+            ipv6Address = null,
+        ).plan()
+        assertTrue(ipv4Only.excludedRoutes.none { it.address.contains(':') })
+
+        val dualStack = TunConfig.default().copy(
+            allowLan = true,
+            ipv6Address = TunConfig.DEFAULT_IPV6_ADDRESS,
+        ).plan()
+        assertEquals(TunRoute("ff00::", 8), dualStack.excludedRoutes.last())
+        assertEquals(
+            listOf(TunRoute("0.0.0.0", 0), TunRoute("::", 0)),
+            dualStack.routes,
+        )
+    }
+
+    @Test
+    fun allowLanAppliesToProtocolPlans() {
+        val rovs = TunConfig.rovs(TunConf(ip = "10.66.67.2", dns = "1.1.1.1", suffix = "stream-v2"))
+            .copy(allowLan = true)
+            .plan()
+        val jorey = TunConfig.jorey().copy(allowLan = true).plan()
+        val tots = TunConfig.tots("10.66.67.5", 1400).copy(allowLan = true).plan()
+        assertTrue(rovs.excludedRoutes.contains(TunRoute("192.168.0.0", 16)))
+        assertTrue(jorey.excludedRoutes.contains(TunRoute("10.0.0.0", 8)))
+        assertTrue(tots.excludedRoutes.contains(TunRoute("172.16.0.0", 12)))
+    }
+
+    @Test
     fun ipv6LiteralDetectionAndRawlineDefaults() {
         assertTrue(TunConfig.isIpv6Address("::"))
         assertTrue(TunConfig.isIpv6Address("fdfe:dcba:9876::1"))

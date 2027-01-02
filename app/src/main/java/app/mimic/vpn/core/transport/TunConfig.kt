@@ -31,6 +31,7 @@ data class TunPlan(
     val routes: List<TunRoute>,
     val dnsServers: List<String>,
     val ipv6Enabled: Boolean,
+    val excludedRoutes: List<TunRoute> = emptyList(),
 )
 
 /**
@@ -49,8 +50,9 @@ data class TunConfig(
     val disallowOwnPackage: Boolean = true,
     val ipv6Address: String? = null,
     val ipv6PrefixLength: Int = DEFAULT_IPV6_PREFIX_LENGTH,
+    val allowLan: Boolean = false,
 ) {
-    /** Чистый расчёт адресов, маршрутов и DNS для Builder по правилам Rawline openTun. */
+    /** Чистый расчёт адресов, маршрутов, DNS и исключений для Builder по правилам Rawline openTun. */
     fun plan(): TunPlan {
         val hasIpv6 = !ipv6Address.isNullOrBlank()
         val addresses = buildList {
@@ -74,11 +76,20 @@ data class TunConfig(
             }
         }
         val plannedDns = if (hasIpv6) dnsServers else dnsServers.filter { !isIpv6Address(it) }
+        val excludedRoutes = if (allowLan) {
+            buildList {
+                addAll(LAN_IPV4_EXCLUDES)
+                if (hasIpv6) addAll(LAN_IPV6_EXCLUDES)
+            }
+        } else {
+            emptyList()
+        }
         return TunPlan(
             addresses = addresses,
             routes = plannedRoutes,
             dnsServers = plannedDns,
             ipv6Enabled = hasIpv6,
+            excludedRoutes = excludedRoutes,
         )
     }
 
@@ -94,6 +105,20 @@ data class TunConfig(
         const val IPV6_ANY = "::"
         const val DEFAULT_IPV6_ADDRESS = "fdfe:dcba:9876::1"
         const val DEFAULT_IPV6_PREFIX_LENGTH = 96
+
+        /**
+         * LAN-адреса, которые при allowLan идут мимо TUN (VpnService.Builder.excludeRoute,
+         * API 33+). Multicast (224.0.0.0/4, ff00::/8) и link-local тоже исключены, как в
+         * Rawline KillSwitch.kt.
+         */
+        val LAN_IPV4_EXCLUDES: List<TunRoute> = listOf(
+            TunRoute("10.0.0.0", 8),
+            TunRoute("172.16.0.0", 12),
+            TunRoute("192.168.0.0", 16),
+            TunRoute("169.254.0.0", 16),
+            TunRoute("224.0.0.0", 4),
+        )
+        val LAN_IPV6_EXCLUDES: List<TunRoute> = listOf(TunRoute("ff00::", 8))
 
         const val ROVS_SESSION = "Mimic · RoVS"
         const val ROVS_MTU = 1500

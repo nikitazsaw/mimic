@@ -1,6 +1,7 @@
 package app.mimic.vpn.ui.screens
 
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -133,6 +134,14 @@ fun SettingsScreen(
                 onCheckedChange = { value -> onSettingsChange { it.copy(autoConnect = value) } },
             )
             SettingsSwitchRow(
+                icon = MimicIcons.Refresh,
+                title = stringResource(R.string.settings_auto_reconnect_title),
+                subtitle = stringResource(R.string.settings_auto_reconnect_sub),
+                checked = settings.autoReconnect,
+                onCheckedChange = { value -> onSettingsChange { it.copy(autoReconnect = value) } },
+                divider = true,
+            )
+            SettingsSwitchRow(
                 icon = MimicIcons.Octopus,
                 title = stringResource(R.string.settings_boot_autostart_title),
                 subtitle = stringResource(R.string.settings_boot_autostart_sub),
@@ -140,6 +149,16 @@ fun SettingsScreen(
                 onCheckedChange = { value -> onSettingsChange { it.copy(bootAutostart = value) } },
                 divider = true,
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SettingsSwitchRow(
+                    icon = MimicIcons.Lan,
+                    title = stringResource(R.string.settings_allow_lan_title),
+                    subtitle = stringResource(R.string.settings_allow_lan_sub),
+                    checked = settings.allowLan,
+                    onCheckedChange = { value -> onSettingsChange { it.copy(allowLan = value) } },
+                    divider = true,
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
