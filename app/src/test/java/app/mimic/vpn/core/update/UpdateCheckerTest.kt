@@ -163,6 +163,37 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun pickLatestReleaseSkipsPrerelease() {
+        val list = """
+            [
+              {
+                "tag_name": "v0.2.0",
+                "prerelease": true,
+                "assets": [
+                  {
+                    "name": "Mimic-v0.2.0-signed.apk",
+                    "browser_download_url": "https://example.com/Mimic-v0.2.0-signed.apk",
+                    "size": 100
+                  }
+                ]
+              },
+              {
+                "tag_name": "v0.1.2",
+                "assets": [
+                  {
+                    "name": "Mimic-v0.1.2-signed.apk",
+                    "browser_download_url": "https://example.com/Mimic-v0.1.2-signed.apk",
+                    "size": 100
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val info = UpdateChecker.pickLatestRelease(list)
+        assertEquals("0.1.2", info.version)
+    }
+
+    @Test
     fun pickLatestReleaseFailsWhenOnlyCoreReleasesExist() {
         val list = """[{"tag_name": "hev-core-2.21.0", "assets": []}]"""
         val error = runCatching { UpdateChecker.pickLatestRelease(list) }.exceptionOrNull()

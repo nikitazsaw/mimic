@@ -117,6 +117,7 @@ object UpdateChecker {
         for (index in 0 until array.length()) {
             val release = array.optJSONObject(index) ?: continue
             if (release.optBoolean("draft", false)) continue
+            if (release.optBoolean("prerelease", false)) continue
             val tag = release.optString("tag_name").trim()
             if (!versionPattern.matches(normalizeVersion(tag))) continue
             val info = runCatching { parseLatestRelease(release.toString()) }.getOrNull() ?: continue

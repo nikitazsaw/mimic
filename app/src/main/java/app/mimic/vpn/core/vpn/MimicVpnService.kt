@@ -45,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -53,6 +54,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Foreground-сервис VPN: поднимает TUN через [VpnService.Builder] и передаёт
@@ -79,6 +81,14 @@ class MimicVpnService : VpnService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tunnelMutex = Mutex()
+
+    /**
+     * Поколение запроса подключения/отключения. Connect, запущенный для
+     * устаревшего поколения (пользователь нажал «Отключить» во время
+     * Connecting или пришёл новый ACTION_CONNECT), не имеет права перевести
+     * статус в «Подключено» и обязан свернуть уже поднятый транспорт.
+     */
+    private val tunnelGeneration = AtomicLong(0L)
 
     @Volatile
     private var tun: ParcelFileDescriptor? = null
@@ -114,11 +124,14 @@ class MimicVpnService : VpnService() {
             ACTION_CONNECT -> {
                 val protocol = Protocol.fromId(intent.getStringExtra(EXTRA_PROTOCOL_ID)) ?: Protocol.DEFAULT
                 val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
+                val generation = tunnelGeneration.incrementAndGet()
                 promoteToForeground(buildNotification(VpnStatus(ConnectionState.Connecting, protocol)))
-                scope.launch { connect(protocol, profileId) }
+                scope.launch { connect(protocol, profileId, generation) }
             }
 
             ACTION_DISCONNECT -> {
+                tunnelGeneration.incrementAndGet()
+                cancelPendingConnectStatus()
                 promoteToForeground(
                     buildNotification(
                         VpnStatusStore.status.value.copy(state = ConnectionState.Disconnected),
@@ -139,7 +152,20 @@ class MimicVpnService : VpnService() {
 
     override fun onRevoke() {
         logs.log(TAG, "VPN отозван системой", LogLevel.WARN)
+        tunnelGeneration.incrementAndGet()
+        cancelPendingConnectStatus()
         scope.launch { disconnect(userInitiated = false) }
+    }
+
+    /**
+     * Отмена во время Connecting: пользователь не должен ждать окончания
+     * запуска ядра (до минуты), поэтому статус «Отключено» выставляется сразу;
+     * connect() увидит устаревшее поколение и молча свернёт транспорт.
+     */
+    private fun cancelPendingConnectStatus() {
+        if (VpnStatusStore.status.value.state == ConnectionState.Connecting) {
+            VpnStatusStore.setDisconnected()
+        }
     }
 
     override fun onDestroy() {
@@ -156,7 +182,8 @@ class MimicVpnService : VpnService() {
         super.onDestroy()
     }
 
-    private suspend fun connect(protocol: Protocol, profileId: String?) = tunnelMutex.withLock {
+    private suspend fun connect(protocol: Protocol, profileId: String?, generation: Long) = tunnelMutex.withLock {
+        if (tunnelGeneration.get() != generation) return@withLock
         val status = VpnStatusStore.status.value
         if (status.state == ConnectionState.Connected &&
             currentProtocol == protocol &&
@@ -167,6 +194,7 @@ class MimicVpnService : VpnService() {
         }
 
         withContext(Dispatchers.IO) { closeTunnel() }
+        if (tunnelGeneration.get() != generation) return@withLock
         VpnStatusStore.setConnecting(protocol)
         logs.log(TAG, "Подключение: ${getString(protocol.titleRes)}")
 
@@ -304,14 +332,20 @@ class MimicVpnService : VpnService() {
                         TransportFactory.create(this@MimicVpnService, protocol, fd, logs)
                     }
                 }
+                transport = newTransport
+                currentProtocol = protocol
                 try {
                     newTransport.start()
                 } catch (e: Throwable) {
                     runCatching { newTransport.stop() }
                     throw e
                 }
-                transport = newTransport
-                currentProtocol = protocol
+            }
+            if (tunnelGeneration.get() != generation) {
+                // Подключение отменено (ACTION_DISCONNECT/onRevoke) или заменено новым запросом,
+                // пока стартовало ядро: не показываем «Защищено», а сразу всё сворачиваем.
+                withContext(Dispatchers.IO) { closeTunnel() }
+                return@withLock
             }
             VpnStatusStore.setConnected(protocol, System.currentTimeMillis())
             val tunConfig = lastTunConfig ?: TunConfig.default()
@@ -321,9 +355,11 @@ class MimicVpnService : VpnService() {
                     "(${tunConfig.address}/${tunConfig.prefixLength}, MTU ${tunConfig.mtu})",
             )
         } catch (e: CancellationException) {
+            withContext(NonCancellable + Dispatchers.IO) { closeTunnel() }
             throw e
         } catch (e: Throwable) {
             withContext(Dispatchers.IO) { closeTunnel() }
+            if (tunnelGeneration.get() != generation) return@withLock
             val message = e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.error_vpn_unknown)
             logs.log(TAG, "Ошибка подключения: $message", LogLevel.ERROR)
             VpnStatusStore.setError(message, protocol)

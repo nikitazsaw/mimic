@@ -978,8 +978,10 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { UpdateChecker.fetchLatest() } }
             val now = System.currentTimeMillis()
-            settingsStore.setLastUpdateCheckAt(now)
             result.onSuccess { info ->
+                // Время последней проверки фиксируем только при успехе: после сетевой
+                // ошибки автопроверка повторится при следующем запуске, а не через 6 часов.
+                settingsStore.setLastUpdateCheckAt(now)
                 val newer = UpdateChecker.isNewer(info.version, BuildConfig.VERSION_NAME)
                 updateLocal {
                     it.copy(
