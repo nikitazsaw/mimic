@@ -2,6 +2,8 @@ package app.mimic.vpn.core.rovs
 
 import app.mimic.vpn.core.model.RovsConfig
 import app.mimic.vpn.core.model.RovsProvider
+import app.mimic.vpn.core.model.RovsVkAuthMode
+import app.mimic.vpn.core.model.RovsVkHashMode
 import java.net.URI
 import java.net.URLDecoder
 import java.security.MessageDigest
@@ -21,14 +23,17 @@ data class RovsLink(
 ) {
     fun toConfig(): RovsConfig {
         val workspace = provider == RovsProvider.VK_WORKSPACE
+        val token = vkAccessToken.takeIf { it.isNotBlank() && !workspace }
         return RovsConfig(
             host = host,
             peerPort = peerPort,
             password = password,
             provider = provider ?: RovsProvider.VK_CALLS,
             hashes = if (workspace) emptyList() else hashes,
-            vkAccessToken = vkAccessToken.takeIf { it.isNotBlank() && !workspace },
+            vkAccessToken = token,
             workers = power ?: 10,
+            vkHashMode = if (token != null) RovsVkHashMode.AUTO_JS else RovsVkHashMode.MANUAL,
+            vkAuthMode = if (token != null) RovsVkAuthMode.AUTO_JS else RovsVkAuthMode.VKCALLS,
         )
     }
 }

@@ -306,6 +306,7 @@ object VpnFormMapper {
         config.put("direct_port", resolvePort(vpn.directPort, config, DIRECT_PORT_KEYS, DEFAULT_DIRECT_PORT))
         config.put("workers", normalizeQwdttWorkers(vpn.workers.takeIf { it > 0 } ?: DEFAULT_QWDTT_WORKERS))
         config.put("turn_tcp", vpn.turnTcp)
+        config.put("turn_transport", if (vpn.turnTcp) "tcp" else DEFAULT_TURN_TRANSPORT)
         config.put("obfs", resolveObfs(vpn.obfs, config.optString("obfs"), DEFAULT_QWDTT_OBFS))
         config.put("hash_source", resolveHashSource(vpn.hashSource, config.optString("hash_source")))
         config.put("turn_source", vpn.turnSource.wire)

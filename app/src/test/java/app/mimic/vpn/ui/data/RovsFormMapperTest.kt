@@ -234,4 +234,18 @@ class RovsFormMapperTest {
         assertEquals(RovsFormMapper.ERR_TURN_PORT, callsErrors[AddField.TURN_PORT])
         assertNotNull(callsErrors[AddField.HASHES])
     }
+
+    @Test
+    fun tokenLinkConfigUsesAutoJsMode() {
+        val link = app.mimic.vpn.core.rovs.RovsLinkParser.parse(
+            "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=pw&token=abcdef0123456789",
+        ).getOrThrow()
+        val config = link.toConfig()
+        assertEquals("abcdef0123456789", config.vkAccessToken)
+        assertEquals(RovsVkHashMode.AUTO_JS, config.vkHashMode)
+        assertEquals(RovsVkAuthMode.AUTO_JS, config.vkAuthMode)
+        assertNull(config.validationError())
+        assertEquals(RovsVkAuthMode.AUTO_JS, config.effectiveVkAuthMode())
+        assertEquals(RovsVkHashMode.AUTO_JS, config.effectiveVkHashMode())
+    }
 }

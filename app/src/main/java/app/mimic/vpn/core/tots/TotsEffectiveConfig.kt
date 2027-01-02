@@ -140,12 +140,14 @@ object TotsEffectiveConfigBuilder {
     @Throws(TotsLinkException::class)
     private fun resolveWeights(providers: List<String>, requested: Map<String, Int>?): Map<String, Int> {
         if (providers.size == 1) {
+            val only = providers.first()
             if (requested != null) {
-                val only = providers.first()
-                val keys = requested.keys.filter { it != only || requested[it] != 100 }
-                if (keys.isNotEmpty()) throw TotsLinkException(TotsErrorMessages.WEIGHTS_PROVIDER)
+                if (requested.keys.any { it != only }) throw TotsLinkException(TotsErrorMessages.WEIGHTS_PROVIDER)
+                requested[only]?.let { weight ->
+                    if (weight != 100) throw TotsLinkException(TotsErrorMessages.WEIGHTS_SUM)
+                }
             }
-            return mapOf(providers.first() to 100)
+            return mapOf(only to 100)
         }
         if (requested == null) return mapOf(PROVIDER_WORKSPACE to 50, PROVIDER_MAX to 50)
         if (requested.keys.any { it !in providers }) {

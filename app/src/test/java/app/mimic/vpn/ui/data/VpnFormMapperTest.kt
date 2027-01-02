@@ -820,4 +820,46 @@ class VpnFormMapperTest {
         assertEquals("wrap", config.srtpMode)
         assertEquals(9, config.workers)
     }
+
+    @Test
+    fun qwdttFormToggleOverridesTurnTransportFromLink() {
+        val tcpLink = "qwdtt://config?peer=203.0.113.7:56000&pass=s3cret&turn_transport=tcp"
+        val tcpSeed = VpnFormMapper.fromLink(tcpLink, Protocol.QWDTT)!!
+        assertTrue(tcpSeed.vpn.turnTcp)
+
+        val disabled = VpnFormMapper.buildConfig(
+            protocol = Protocol.QWDTT,
+            name = "Home",
+            host = tcpSeed.host,
+            port = tcpSeed.port,
+            secret = tcpSeed.secret,
+            vpn = tcpSeed.vpn.copy(turnTcp = false),
+            existingConfig = tcpLink,
+        )
+        assertFalse(disabled.getBoolean("turn_tcp"))
+        assertEquals("udp", disabled.getString("turn_transport"))
+        val disabledConfig = QwdttConfig.fromJson(disabled)
+        assertNotNull(disabledConfig)
+        assertNull(disabledConfig!!.validationError())
+        assertFalse(disabledConfig.turnTcp)
+
+        val udpLink = "qwdtt://config?peer=203.0.113.7:56000&pass=s3cret&turn_transport=udp"
+        val udpSeed = VpnFormMapper.fromLink(udpLink, Protocol.QWDTT)!!
+        assertFalse(udpSeed.vpn.turnTcp)
+        val enabled = VpnFormMapper.buildConfig(
+            protocol = Protocol.QWDTT,
+            name = "Home",
+            host = udpSeed.host,
+            port = udpSeed.port,
+            secret = udpSeed.secret,
+            vpn = udpSeed.vpn.copy(turnTcp = true),
+            existingConfig = udpLink,
+        )
+        assertTrue(enabled.getBoolean("turn_tcp"))
+        assertEquals("tcp", enabled.getString("turn_transport"))
+        val enabledConfig = QwdttConfig.fromJson(enabled)
+        assertNotNull(enabledConfig)
+        assertNull(enabledConfig!!.validationError())
+        assertTrue(enabledConfig.turnTcp)
+    }
 }

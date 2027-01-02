@@ -129,7 +129,7 @@ object TotsFormMapper {
         if (!supports(protocol)) return null
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
-        if (text.startsWith(TotsLink.SCHEME)) {
+        if (text.startsWith(TotsLink.SCHEME, ignoreCase = true)) {
             val link = TotsLinkParser.parseOrNull(text) ?: return null
             return fromLink(link, protocol)
         }

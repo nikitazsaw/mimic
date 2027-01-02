@@ -441,6 +441,58 @@ class TotsFormMapperTest {
     }
 
     @Test
+    fun uppercaseTotsSchemeParsesLikeLowercase() {
+        val built = TotsFormMapper.buildLink(
+            Protocol.TOTS_VB_CHAT, peer, turnPort, password, wbState(),
+        )
+        val upper = "TOTS://" + built.removePrefix("tots://")
+        val parsed = TotsLinkParser.parse(upper)
+        assertEquals(peer, parsed.peer)
+        assertNotNull(TotsFormMapper.fromStoredConfig(upper, Protocol.TOTS_VB_CHAT))
+        val viaLinkParser = LinkParser.parseDetailed(upper)
+        assertTrue(viaLinkParser is LinkParseResult.Valid)
+        assertEquals(Protocol.TOTS_VB_CHAT, (viaLinkParser as LinkParseResult.Valid).parsed.protocol)
+    }
+
+    @Test
+    fun singleProviderWeightsRejectWrongSumWithSumError() {
+        val built = TotsFormMapper.buildLink(
+            Protocol.TOTS_VK_WORKSPACE_MAX,
+            peer,
+            turnPort,
+            password,
+            workspaceState(TotsWorkspaceMode.WORKSPACE),
+        )
+        val link = TotsLinkParser.parse(built)
+        try {
+            TotsEffectiveConfigBuilder.build(
+                link,
+                TotsVariant.VK_WORKSPACE_MAX,
+                weights = mapOf("vk-workspace" to 50),
+            )
+            fail("Ожидалась ошибка суммы долей")
+        } catch (e: TotsLinkException) {
+            assertEquals(TotsErrorMessages.WEIGHTS_SUM, e.message)
+        }
+        try {
+            TotsEffectiveConfigBuilder.build(
+                link,
+                TotsVariant.VK_WORKSPACE_MAX,
+                weights = mapOf("max" to 100),
+            )
+            fail("Ожидалась ошибка провайдера")
+        } catch (e: TotsLinkException) {
+            assertEquals(TotsErrorMessages.WEIGHTS_PROVIDER, e.message)
+        }
+        val effective = TotsEffectiveConfigBuilder.build(
+            link,
+            TotsVariant.VK_WORKSPACE_MAX,
+            weights = mapOf("vk-workspace" to 100),
+        )
+        assertEquals(mapOf("vk-workspace" to 100), effective.weights)
+    }
+
+    @Test
     fun storedJsonLegacyConfigPrefillsForm() {
         val legacy = JSONObject()
             .put("host", peer)

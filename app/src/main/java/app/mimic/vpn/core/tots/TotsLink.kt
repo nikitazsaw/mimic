@@ -111,7 +111,7 @@ object TotsLinkParser {
     @Throws(TotsLinkException::class)
     fun parse(raw: String?): TotsLink {
         val text = raw?.trim().orEmpty()
-        if (!text.startsWith(TotsLink.SCHEME)) throw TotsLinkException(TotsErrorMessages.LINK_SCHEME)
+        if (!text.startsWith(TotsLink.SCHEME, ignoreCase = true)) throw TotsLinkException(TotsErrorMessages.LINK_SCHEME)
         val payload = text.substring(TotsLink.SCHEME.length)
         if (payload.isEmpty()) throw TotsLinkException(TotsErrorMessages.LINK_BASE64)
 
