@@ -20,6 +20,7 @@ import app.mimic.vpn.core.transport.TunHandoff
 import app.mimic.vpn.core.transport.TunProvider
 import app.mimic.vpn.core.vpn.MimicVpnService
 import app.mimic.vpn.core.vpn.VpnStatusStore
+import app.mimic.vpn.core.wdtt.WdttLifecycle
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
@@ -77,6 +78,7 @@ class QwdttAdapter(
     private var tunFd: ParcelFileDescriptor? = null
     @Volatile
     private var bridge: SocksTunBridge? = null
+    private var lifecycle: WdttLifecycle? = null
 
     override fun status(): TransportStatus = state.get()
 
@@ -122,11 +124,18 @@ class QwdttAdapter(
         val builder = ProcessBuilder(listOf(binary.absolutePath, QwdttLaunchSpec.CONFIG_FLAG, configFile.absolutePath))
             .directory(configDir)
             .redirectErrorStream(true)
-        builder.environment().putAll(QwdttLaunchSpec.build(configFile.absolutePath, "", "", isCsqtt = false).env)
+        builder.environment().putAll(QwdttLaunchSpec.build(binary.absolutePath, configFile.absolutePath).env)
         builder.environment()["XDG_CACHE_HOME"] = configDir.absolutePath
         val started = builder.start()
         process = started
         stdin = started.outputStream
+        // Rawline CarrierProcess для qWDTT шлёт по stdin только SCREEN_OFF/SCREEN_ON.
+        lifecycle = WdttLifecycle(context) { event ->
+            when (event) {
+                "DEVICE_SLEEP" -> sendCommand("SCREEN_OFF")
+                "DEVICE_WAKE" -> sendCommand("SCREEN_ON")
+            }
+        }
         logs.log(
             TAG,
             "Ядро qWDTT запущено мостом (${coreConfig.optString("server")}:${coreConfig.optInt("server_port")}, " +
@@ -299,8 +308,20 @@ class QwdttAdapter(
         }
     }
 
+    private fun sendCommand(command: String) {
+        val out = stdin ?: return
+        synchronized(this) {
+            runCatching {
+                out.write((command + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+        }
+    }
+
     private fun terminateProcess() {
         captcha.close()
+        lifecycle?.close()
+        lifecycle = null
         val proc = process
         if (proc != null && proc.isAlive) {
             runCatching { proc.destroy() }

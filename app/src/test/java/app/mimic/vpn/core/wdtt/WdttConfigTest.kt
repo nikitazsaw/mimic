@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WdttConfigTest {
@@ -67,6 +68,37 @@ class WdttConfigTest {
         assertEquals(WdttErrorMessages.PROFILE_CORRUPT, badClients.validationError())
         val badDevice = WdttConfig.fromJson(base().put("device_id", "dev|1"))!!
         assertEquals(WdttErrorMessages.PROFILE_CORRUPT, badDevice.validationError())
+    }
+
+    @Test
+    fun fromJsonNormalizesWorkersLikeReference() {
+        fun workers(requested: Int, maxWorkers: Int? = null): Int {
+            val json = base().put("workers", requested)
+            if (maxWorkers != null) json.put("max_workers", maxWorkers)
+            return WdttConfig.fromJson(json)!!.workers
+        }
+        assertEquals(18, workers(18))
+        assertEquals(18, workers(20))
+        assertEquals(9, workers(5))
+        assertEquals(108, workers(200))
+        assertEquals(27, workers(200, maxWorkers = 27))
+        assertEquals(9, workers(54, maxWorkers = 9))
+        assertEquals(27, WdttConfig.normalizeWorkers(27, 27))
+    }
+
+    @Test
+    fun autoHashSourceAllowsEmptyHashesAndVkHashesAliasIsRead() {
+        val auto = WdttConfig.fromJson(base().put("hash_source", "auto"))!!
+        assertEquals("auto", auto.hashSource)
+        assertTrue(auto.hashes.isEmpty())
+        assertNull(auto.validationError())
+        val manual = WdttConfig.fromJson(base().put("teams", false))!!
+        assertEquals("manual", manual.hashSource)
+        assertEquals(WdttErrorMessages.HASHES_REQUIRED, manual.validationError())
+        val alias = WdttConfig.fromJson(
+            base().put("vkHashes", "https://vk.com/call/join/hash0001a, hash0002b"),
+        )!!
+        assertEquals(listOf("hash0001a", "hash0002b"), alias.hashes)
     }
 
     @Test

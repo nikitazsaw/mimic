@@ -11,12 +11,10 @@ import org.json.JSONObject
  *
  * В режиме моста (tunnel wg/legacy) ядро поднимает локальный SOCKS5 из полей
  * `socks`/`socks_user`/`socks_pass`; TUN прикладного слоя обслуживает
- * [app.mimic.vpn.core.transport.SocksTunBridge]. В режиме raw профиль говорит
- * сам: ядро получает TUN fd через `-mode rawtun -tun-fd-sock` ([TunHandoff]).
+ * [app.mimic.vpn.core.transport.SocksTunBridge]. Ядро всегда запускается как
+ * `libqwdtt.so -config config.json`, без `-mode rawtun`/`-tun-fd-sock`.
  */
 object QwdttCoreConfig {
-
-    private val DEFAULT_RESOLVERS = listOf("77.88.8.8:53", "77.88.8.1:53")
 
     /** Собирает JSON конфига ядра из профиля (ключи — как privateConfig референса). */
     fun build(
@@ -30,6 +28,7 @@ object QwdttCoreConfig {
     ): JSONObject {
         config.validationError()?.let { throw IllegalStateException(it) }
         val hashes = if (config.teams) emptyList() else config.hashes
+        val wireMode = if (config.mode == QwdttConfig.MODE_LEGACY) QwdttConfig.MODE_WG else config.mode
         val json = JSONObject()
             .put("type", "qwdtt")
             .put("tag", config.name)
@@ -38,17 +37,17 @@ object QwdttCoreConfig {
             .put("hash_source", config.hashSource)
             .put("password", config.password)
             .put("hashes", JSONArray(hashes))
-            .put("mode", if (config.isLegacy) QwdttConfig.MODE_WG else config.mode)
+            .put("mode", wireMode)
             .put("raw_port", config.rawPort)
             .put("workers", config.workers)
             .put("turn_tcp", config.turnTcp)
             .put("obfs", config.obfuscation)
-            .put("go_dns", "yandex")
-            .put("device_id", deviceId.ifBlank { "unknown" })
+            .put("go_dns", config.goDns)
+            .put("device_id", config.deviceId.ifBlank { deviceId }.ifBlank { "unknown" })
             .put("direct_port", config.directPort)
-            .put("diag_key", "")
-            .put("custom_turn_ips", "")
-            .put("vk_anon_path", "vkcalls")
+            .put("diag_key", config.diagKey)
+            .put("custom_turn_ips", config.customTurnIps)
+            .put("vk_anon_path", config.vkAnonPath)
             .put("captcha_mode", config.captchaMode)
             // Адресация моста: слушатель WireGuard + локальный SOCKS5 с авторизацией.
             .put("peer", Hosts.displayAddress(config.server, config.peerPort))
@@ -57,10 +56,7 @@ object QwdttCoreConfig {
             .put("socks_user", socksUser)
             .put("socks_pass", socksPassword)
             .put("diag_ports", "dtls=${config.serverPort},raw=${config.rawPort},direct=${config.directPort}")
-            .put(
-                "network_dns",
-                JSONArray(resolvers.ifEmpty { DEFAULT_RESOLVERS }),
-            )
+            .put("network_dns", JSONArray(resolvers))
         if (config.teams) json.put("vk_auth", "teams")
         if (config.isLegacy) json.put("legacy", true).put("wg_port", config.wgPort).put("local_port", config.localPort)
         return json

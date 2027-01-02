@@ -1,6 +1,7 @@
 package app.mimic.vpn.core.wdtt
 
 import app.mimic.vpn.core.transport.Hosts
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
@@ -34,24 +35,22 @@ data class WdttConfig(
     val udpPort: Int = 0,
     val socksUser: String = "",
     val socksPassword: String = "",
+    /** Rawline: hash_source (manual/auto); auto допускает пустые hashes. */
+    val hashSource: String = HASH_SOURCE_MANUAL,
 ) {
     val peerAddress: String get() = Hosts.displayAddress(server, serverPort)
 
     /** Воркеры группами по 9, до 108 или собственного предела профиля (референс normalizeTunnelWorkerCount). */
     val normalizedWorkers: Int
-        get() {
-            val configured = maxWorkers / 9 * 9
-            val maximum = configured.takeIf { it >= 9 }?.coerceAtMost(108) ?: 108
-            val rounded = (workers.coerceIn(9, 108) + 4) / 9 * 9
-            return rounded.coerceIn(9, maximum)
-        }
+        get() = normalizeWorkers(workers, maxWorkers)
 
     fun validationError(): String? {
         if (server.isBlank() || serverPort !in 1..65535) return WdttErrorMessages.SERVER_REQUIRED
         if (password.isBlank() || password.any { it == '\n' || it == '\r' }) {
             return WdttErrorMessages.PASSWORD_INVALID
         }
-        if (!teams && hashes.isEmpty()) return WdttErrorMessages.HASHES_REQUIRED
+        if (!teams && hashes.isEmpty() && hashSource != HASH_SOURCE_AUTO) return WdttErrorMessages.HASHES_REQUIRED
+        if (hashSource !in HASH_SOURCES) return WdttErrorMessages.PROFILE_CORRUPT
         if (hashes.size > MAX_HASHES) return WdttErrorMessages.PROFILE_CORRUPT
         if (deviceId.any { it == '\n' || it == '\r' || it == '|' }) return WdttErrorMessages.PROFILE_CORRUPT
         if (workers !in 9..108) return WdttErrorMessages.PROFILE_CORRUPT
@@ -69,6 +68,9 @@ data class WdttConfig(
         const val DEFAULT_WORKERS = 18
         const val DEFAULT_TURN_SNI = "ya.ru"
         const val MAX_HASHES = 4
+        const val HASH_SOURCE_MANUAL = "manual"
+        const val HASH_SOURCE_AUTO = "auto"
+        val HASH_SOURCES = listOf(HASH_SOURCE_MANUAL, HASH_SOURCE_AUTO)
         private val CAPTCHA_MODES = listOf("auto", "wv", "rjs")
         private val FINGERPRINTS = listOf("firefox", "chrome", "safari", "ios", "android", "random")
         private val CLIENT_IDS = Regex("[0-9]+(?:,[0-9]+){0,15}")
@@ -103,13 +105,24 @@ data class WdttConfig(
             }
         }
 
+        /** normalizeTunnelWorkerCount of WDTT Plus: groups of 9, up to 108 or the profile's own limit. */
+        fun normalizeWorkers(requested: Int, profileMaxWorkers: Int): Int {
+            val configured = profileMaxWorkers / 9 * 9
+            val maximum = configured.takeIf { it >= 9 }?.coerceAtMost(108) ?: 108
+            val rounded = (requested.coerceIn(9, 108) + 4) / 9 * 9
+            return rounded.coerceIn(9, maximum)
+        }
+
         fun fromJson(obj: JSONObject): WdttConfig? {
             if (obj.optString("type") !in listOf("wdttplus", "wdtt")) return null
-            val items = obj.optJSONArray("hashes")?.let { array ->
+            val rawHashes: Any? = if (obj.has("hashes")) obj.opt("hashes") else obj.opt("vkHashes")
+            val items = (rawHashes as? JSONArray)?.let { array ->
                 (0 until array.length()).map { array.optString(it) }
-            } ?: listOf(obj.optString("hashes"))
+            } ?: listOf(rawHashes?.toString().orEmpty())
             val hashes = items.flatMap { it.split(Regex("[,\\s]+")) }
                 .map(::stripHash).filter { it.isNotBlank() }.distinct().take(MAX_HASHES)
+            val maxWorkers = if (obj.has("max_workers")) obj.optInt("max_workers", 0) else 0
+            val requestedWorkers = obj.optInt("workers", DEFAULT_WORKERS)
             return WdttConfig(
                 name = obj.optString("tag").ifEmpty { obj.optString("name") },
                 server = obj.optString("server").trim(),
@@ -119,8 +132,8 @@ data class WdttConfig(
                 captchaMode = obj.optString("captcha_mode").ifEmpty { "auto" },
                 wgPort = obj.optInt("wg_port", DEFAULT_WG_PORT),
                 localPort = obj.optInt("local_port", DEFAULT_LOCAL_PORT),
-                workers = obj.optInt("workers", DEFAULT_WORKERS),
-                maxWorkers = if (obj.has("max_workers")) obj.optInt("max_workers", 0) else 0,
+                workers = normalizeWorkers(requestedWorkers, maxWorkers),
+                maxWorkers = maxWorkers,
                 tcpOnly = obj.optBoolean("tcp_only", obj.optBoolean("tcpOnly", false)),
                 turnSni = normalizeTurnSni(obj.optString("turn_sni", DEFAULT_TURN_SNI)) ?: return null,
                 rtMasque = obj.optBoolean("rt_masque"),
@@ -138,6 +151,7 @@ data class WdttConfig(
                     else -> true
                 },
                 deviceId = obj.optString("device_id").trim().ifEmpty { UUID.randomUUID().toString() },
+                hashSource = if (obj.optString("hash_source") == HASH_SOURCE_AUTO) HASH_SOURCE_AUTO else HASH_SOURCE_MANUAL,
             )
         }
     }

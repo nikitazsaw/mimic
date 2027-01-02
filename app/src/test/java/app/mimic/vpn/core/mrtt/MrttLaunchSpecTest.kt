@@ -25,6 +25,7 @@ class MrttLaunchSpecTest {
         assertFalse(spec.argv.any { it.contains("rawtun") || it.contains("tun-fd-sock") })
         assertEquals("1", spec.env["MRTT_DIAGNOSTICS"])
         assertEquals("/data/cache/mrtt/session-1", spec.env["TMPDIR"])
+        assertEquals("/data/cache/mrtt/session-1", spec.env["XDG_CACHE_HOME"])
     }
 
     @Test

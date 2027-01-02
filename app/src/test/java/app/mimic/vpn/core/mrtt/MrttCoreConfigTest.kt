@@ -62,6 +62,26 @@ class MrttCoreConfigTest {
         assertEquals("mimic-user", built.getString("socks_user"))
         assertEquals("mimic-pass", built.getString("socks_pass"))
         assertEquals("10.0.0.1:53", built.getJSONArray("network_dns").getString(0))
+        assertTrue(built.has("custom_turn_ips"))
+        assertEquals("", built.getString("custom_turn_ips"))
+        assertTrue(built.has("diag_key"))
+        assertEquals("", built.getString("diag_key"))
+    }
+
+    @Test
+    fun customTurnIpsDiagKeyAndProfileDeviceIdReachCore() {
+        val built = build(
+            config = baseConfig(provider = "teams").copy(
+                customTurnIps = "1.2.3.4,5.6.7.8",
+                diagKey = "diag-key-1",
+                deviceId = "profile-device",
+            ),
+            deviceId = "installation-device",
+            turnAccount = null,
+        )
+        assertEquals("1.2.3.4,5.6.7.8", built.getString("custom_turn_ips"))
+        assertEquals("diag-key-1", built.getString("diag_key"))
+        assertEquals("profile-device", built.getString("device_id"))
     }
 
     @Test

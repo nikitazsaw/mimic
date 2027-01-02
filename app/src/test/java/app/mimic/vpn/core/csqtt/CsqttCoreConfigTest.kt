@@ -83,6 +83,13 @@ class CsqttCoreConfigTest {
         assertEquals("a1b2c3d4e5f60718", json.getJSONArray("hashes").getString(0))
         assertFalse(json.has("turn_account"))
         assertTrue(json.has("vk_access_token"))
+        assertEquals(false, json.getBoolean("turn_tcp"))
+        assertEquals(56002, json.getInt("direct_port"))
+        assertEquals("", json.getString("diag_key"))
+        assertEquals("", json.getString("custom_turn_ips"))
+        assertFalse(json.has("mode"))
+        assertFalse(json.has("raw_port"))
+        assertFalse(json.has("go_dns"))
     }
 
     @Test
@@ -98,6 +105,78 @@ class CsqttCoreConfigTest {
         assertEquals("compat", CsqttCoreConfig.build(config(version = "2.1.9"), 1080, 5555, "u", "p").getString("protocol_variant"))
         assertEquals("csqtt26", CsqttCoreConfig.build(config(version = "2.6.0"), 1080, 5555, "u", "p").getString("protocol_variant"))
         assertEquals("legacy", CsqttCoreConfig.build(config(version = "2.5.0"), 1080, 5555, "u", "p").getString("protocol_variant"))
+    }
+
+    @Test
+    fun profileFieldsTurnTcpDirectPortDiagKeyCustomTurnIpsAndDeviceIdReachCore() {
+        val diagKey = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(32) { (it + 3).toByte() })
+        val parsed = CsqttConfig.fromJson(
+            profile(
+                "turn_tcp" to true,
+                "direct_port" to 46002,
+                "diag_key" to diagKey,
+                "custom_turn_ips" to " 1.2.3.4, 5.6.7.8 ",
+                "device_id" to "profile-device",
+            ),
+        )
+        assertNotNull(parsed)
+        parsed!!
+        assertTrue(parsed.turnTcp)
+        assertEquals(46002, parsed.directPort)
+        assertEquals(diagKey, parsed.diagKey)
+        assertEquals(" 1.2.3.4, 5.6.7.8 ", parsed.customTurnIps)
+        assertEquals("profile-device", parsed.deviceId)
+        assertNull(parsed.validationError())
+        val built = CsqttCoreConfig.build(
+            parsed,
+            1080,
+            5555,
+            "u",
+            "p",
+            deviceId = "installation-device",
+        )
+        assertEquals(true, built.getBoolean("turn_tcp"))
+        assertEquals(46002, built.getInt("direct_port"))
+        assertEquals(diagKey, built.getString("diag_key"))
+        assertEquals(" 1.2.3.4, 5.6.7.8 ", built.getString("custom_turn_ips"))
+        assertEquals("profile-device", built.getString("device_id"))
+    }
+
+    @Test
+    fun teamsProfileStillEmitsDirectPortDiagKeyAndTurnTcp() {
+        val parsed = CsqttConfig.fromJson(
+            profile(
+                "teams" to true,
+                "turn_tcp" to true,
+                "direct_port" to 46003,
+                "custom_turn_ips" to "9.9.9.9",
+            ),
+        )!!
+        val built = CsqttCoreConfig.build(parsed, 1080, 5555, "u", "p")
+        assertEquals("teams", built.getJSONObject("turn_account").getString("provider"))
+        assertEquals(true, built.getBoolean("turn_tcp"))
+        assertEquals(46003, built.getInt("direct_port"))
+        assertEquals("9.9.9.9", built.getString("custom_turn_ips"))
+        assertEquals("vkcalls", built.getString("vk_anon_path"))
+    }
+
+    @Test
+    fun rejectsInvalidDiagKeyAndDirectPort() {
+        val base = config()
+        assertEquals("Проверьте данные профиля CSQTT", base.copy(diagKey = "bad-key!").validationError())
+        assertEquals(
+            "Проверьте данные профиля CSQTT",
+            base.copy(diagKey = java.util.Base64.getEncoder().encodeToString(ByteArray(16))).validationError(),
+        )
+        assertEquals("Проверьте данные профиля CSQTT", base.copy(directPort = 0).validationError())
+        assertEquals("Проверьте данные профиля CSQTT", base.copy(directPort = 70000).validationError())
+        val validKey = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32))
+        assertNull(base.copy(diagKey = validKey, directPort = 46002).validationError())
+        assertEquals(
+            "Проверьте данные профиля CSQTT",
+            base.copy(deviceId = "bad|device").validationError(),
+        )
     }
 
     @Test
@@ -258,6 +337,8 @@ class CsqttCoreConfigTest {
         assertEquals("tcp_tls", parsed.turnTransport)
         assertEquals("wrap", parsed.srtpMode)
         assertEquals(10, parsed.workers)
+        assertTrue(parsed.turnTcp)
+        assertEquals(false, CsqttConfig.fromJson(profile())!!.turnTcp)
         assertEquals(5, CsqttConfig.normalizeWorkers(1))
         assertEquals(5, CsqttConfig.normalizeWorkers(9))
         assertEquals(90, CsqttConfig.normalizeWorkers(99))

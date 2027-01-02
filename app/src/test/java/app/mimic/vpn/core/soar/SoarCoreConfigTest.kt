@@ -98,6 +98,33 @@ class SoarCoreConfigTest {
     }
 
     @Test
+    fun `core config keys match reference private config`() {
+        val settings = JSONObject().put("country", "RU")
+        val full = SoarCoreConfig.build(
+            config(soar = settings),
+            socksPort = 1080,
+            socksUser = "u",
+            socksPassword = "p",
+            systemResolvers = listOf("192.168.1.1:53"),
+        )
+        assertEquals(
+            setOf(
+                "type", "domain", "pubkey", "server_public_key", "resolvers",
+                "system_resolvers", "socks", "socks_user", "socks_pass", "soar",
+            ),
+            full.keys().asSequence().toSet(),
+        )
+        val withoutSettings = SoarCoreConfig.build(config(), 1080, "u", "p")
+        assertEquals(
+            setOf(
+                "type", "domain", "pubkey", "server_public_key", "resolvers",
+                "system_resolvers", "socks", "socks_user", "socks_pass",
+            ),
+            withoutSettings.keys().asSequence().toSet(),
+        )
+    }
+
+    @Test
     fun `invalid key throws illegal state`() {
         for (key in listOf("not-base64!!!", Base64.getEncoder().encodeToString(ByteArray(16)), "")) {
             val error = runCatching {

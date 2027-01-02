@@ -92,6 +92,41 @@ class MrttConfigTest {
     }
 
     @Test
+    fun `fromJson normalizes turn transport like reference`() {
+        fun parsed(value: Any?): MrttConfig? {
+            val json = JSONObject()
+                .put("type", "mrtt")
+                .put("server", "mrtt.example.com")
+                .put("password", "hunter2-pass")
+                .put("provider", "teams")
+            if (value != null) json.put("turn_transport", value)
+            return MrttConfig.fromJson(json)
+        }
+        assertEquals("udp", parsed(null)!!.turnTransport)
+        assertEquals("udp", parsed("")!!.turnTransport)
+        assertEquals("udp", parsed("udp")!!.turnTransport)
+        assertEquals("tcp", parsed("tcp")!!.turnTransport)
+        assertEquals("tcp", parsed("tcp_tls")!!.turnTransport)
+        assertEquals("tcp", parsed("tls")!!.turnTransport)
+    }
+
+    @Test
+    fun `fromJson reads profile device id and transport alias`() {
+        val parsed = MrttConfig.fromJson(
+            JSONObject()
+                .put("type", "mrtt")
+                .put("server", "mrtt.example.com")
+                .put("password", "hunter2-pass")
+                .put("transport", "max")
+                .put("device_id", "profile-device"),
+        )!!
+        assertEquals("profile-device", parsed.deviceId)
+        assertEquals("max", parsed.provider)
+        val roundTrip = MrttConfig.fromJson(parsed.toJson())!!
+        assertEquals("profile-device", roundTrip.deviceId)
+    }
+
+    @Test
     fun `coreConfig builds binding from server access`() {
         val built = MrttCoreConfig.build(
             validConfig(), "device-1", null,

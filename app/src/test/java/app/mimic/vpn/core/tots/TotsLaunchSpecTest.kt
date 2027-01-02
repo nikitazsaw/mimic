@@ -61,6 +61,7 @@ class TotsLaunchSpecTest {
             spec.env[TotsLaunchSpecBuilder.ENV_MAX_TURN_FILE],
         )
         assertFalse(spec.env.containsKey(TotsLaunchSpecBuilder.ENV_WB_CHAT_SESSION_FILE))
+        assertEquals(setOf(TotsLaunchSpecBuilder.ENV_MAX_TURN_FILE), spec.env.keys)
     }
 
     @Test
@@ -125,5 +126,6 @@ class TotsLaunchSpecTest {
             spec.env[TotsLaunchSpecBuilder.ENV_WB_CHAT_SESSION_FILE],
         )
         assertFalse(spec.env.containsKey(TotsLaunchSpecBuilder.ENV_MAX_TURN_FILE))
+        assertEquals(setOf(TotsLaunchSpecBuilder.ENV_WB_CHAT_SESSION_FILE), spec.env.keys)
     }
 }

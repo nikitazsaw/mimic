@@ -22,6 +22,7 @@ data class MrttLaunchSpec(
         ): MrttLaunchSpec = MrttLaunchSpec(
             argv = listOf(binaryPath, CONFIG_FLAG, configPath),
             env = mapOf(
+                "XDG_CACHE_HOME" to sessionDirectory,
                 "MRTT_DIAGNOSTICS" to "1",
                 "TMPDIR" to sessionDirectory,
             ),

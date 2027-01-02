@@ -122,6 +122,10 @@ class RovsLaunchSpecTest {
         assertEquals("1", spec.env["ROVS_EVENTS"])
         assertEquals("2", spec.env["RAYON_NUM_THREADS"])
         assertEquals(nativeDir, spec.env["LD_LIBRARY_PATH"])
+        assertEquals(
+            setOf("ROVS_PASSWORD", "ROVS_EVENTS", "RAYON_NUM_THREADS", "LD_LIBRARY_PATH"),
+            spec.env.keys,
+        )
     }
 
     @Test

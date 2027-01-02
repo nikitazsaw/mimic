@@ -296,7 +296,7 @@ object TransportFactory {
         val coreConfig = try {
             QwdttCoreConfig.build(
                 config = configModel,
-                deviceId = "", // device_id подставляется ядром из окружения
+                deviceId = configModel.deviceId.ifBlank { QwdttIdentity.deviceId(context) },
                 socksPort = BridgePorts.socks(),
                 udpPort = BridgePorts.udp(),
                 socksUser = BridgePorts.user(),
@@ -400,7 +400,7 @@ object TransportFactory {
                 udpPort = BridgePorts.udp(),
                 socksUser = BridgePorts.user(),
                 socksPassword = BridgePorts.password(),
-                deviceId = QwdttIdentity.deviceId(context),
+                deviceId = configModel.deviceId.ifBlank { QwdttIdentity.deviceId(context) },
             )
         } catch (e: IllegalStateException) {
             throw IOException(e.message ?: CsqttErrorMessages.PROFILE_CORRUPT, e)

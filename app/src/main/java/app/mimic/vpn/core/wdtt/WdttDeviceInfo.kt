@@ -8,8 +8,9 @@ import java.util.TimeZone
 /** device-info JSON для WDTT Plus (референс buildDeviceInfoJson). */
 object WdttDeviceInfo {
 
-    fun build(context: Context): String {
-        val locale = Locale.getDefault()
+    fun build(context: Context): String = build(Locale.getDefault(), TimeZone.getDefault().id)
+
+    internal fun build(locale: Locale, timeZone: String): String {
         val name = listOf(Build.MANUFACTURER, Build.MODEL).joinToString(" ").trim()
             .ifBlank { "Android device" }
         return org.json.JSONObject()
@@ -22,7 +23,8 @@ object WdttDeviceInfo {
             .put("abi", Build.SUPPORTED_ABIS?.firstOrNull().orEmpty())
             .put("app_version", "Mimic")
             .put("locale", locale.toLanguageTag())
-            .put("time_zone", TimeZone.getDefault().id)
+            .put("country", locale.country.orEmpty())
+            .put("time_zone", timeZone)
             .toString()
     }
 }

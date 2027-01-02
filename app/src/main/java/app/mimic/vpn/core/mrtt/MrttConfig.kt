@@ -25,6 +25,8 @@ data class MrttConfig(
     val turnTransport: String = "udp",
     val srtpMode: String = "auto",
     val customTurnIps: String = "",
+    /** Rawline: device_id профиля (пусто — берётся device_id установки). */
+    val deviceId: String = "",
 ) {
 
     /** Правила валидности профиля из parseFromJson референса. */
@@ -103,6 +105,7 @@ data class MrttConfig(
         .put("turn_transport", turnTransport)
         .put("srtp_mode", srtpMode)
         .put("custom_turn_ips", customTurnIps)
+        .put("device_id", deviceId)
 
     companion object {
         const val MAX_WORKERS = 100
@@ -124,7 +127,9 @@ data class MrttConfig(
                 server = obj.optString("server").trim(),
                 serverPort = if (obj.has("server_port")) obj.optInt("server_port") else DEFAULT_SERVER_PORT,
                 password = obj.optString("password"),
-                provider = obj.optString("provider").ifEmpty { "vk" },
+                provider = obj.optString("provider").ifEmpty {
+                    if (obj.optString("transport") == "max") "max" else "vk"
+                },
                 turnSource = obj.optString("turn_source"),
                 serverAccess = if (MrttLink.parseObject(serverAccess) != null) serverAccess else "",
                 binding = binding,
@@ -141,9 +146,13 @@ data class MrttConfig(
                     .coerceIn(1, MAX_WORKERS),
                 clientPort = if (obj.has("client_port")) obj.optInt("client_port") else DEFAULT_CLIENT_PORT,
                 diagKey = obj.optString("diag_key"),
-                turnTransport = if (obj.optString("turn_transport") == "tcp") "tcp" else "udp",
+                turnTransport = when (val value = obj.optString("turn_transport").trim().lowercase()) {
+                    "", "udp" -> "udp"
+                    else -> "tcp"
+                },
                 srtpMode = obj.optString("srtp_mode").ifEmpty { "auto" },
                 customTurnIps = obj.optString("custom_turn_ips").trim(),
+                deviceId = obj.optString("device_id"),
             )
             return config.takeIf { it.validationError() == null }
         }

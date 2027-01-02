@@ -1,5 +1,6 @@
 package app.mimic.vpn.core.csqtt
 
+import app.mimic.vpn.core.qwdtt.QwdttConfig
 import org.json.JSONObject
 
 /** Профиль CSQTT: валидация полей по parseFromJson референса (Csqtt.kt). */
@@ -23,6 +24,16 @@ data class CsqttConfig(
     val captchaMode: String = "auto",
     /** TURN из VK Teams без аккаунта: ядро получает turn_account, хеши из ссылки не нужны. */
     val teams: Boolean = false,
+    /** Rawline: turn_tcp (для CSQTT по умолчанию false; turn_transport задаёт транспорт отдельно). */
+    val turnTcp: Boolean = false,
+    /** Rawline: direct_port из Qwdtt.exportToJson (по умолчанию 56002, ядром не читается). */
+    val directPort: Int = DEFAULT_DIRECT_PORT,
+    /** Rawline: diag_key/dk — пусто или base64url 32 байта. */
+    val diagKey: String = "",
+    /** Rawline: custom_turn_ips профиля (без trim, как в Csqtt.parseFromJson). */
+    val customTurnIps: String = "",
+    /** Rawline: device_id профиля (пусто — берётся device_id установки). */
+    val deviceId: String = "",
 ) {
     fun validationError(): String? {
         if (server.isBlank() || serverPort !in 1..65535) return "Проверьте адрес и порт сервера CSQTT"
@@ -37,6 +48,9 @@ data class CsqttConfig(
         if (captchaMode !in CAPTCHA_MODES) return "Недопустимый режим капчи CSQTT"
         if (hashSource !in HASH_SOURCES) return "Недопустимый источник хешей CSQTT"
         if (vkAnonPath !in VK_ANON_PATHS) return "Недопустимый путь авторизации VK"
+        if (directPort !in 1..65535) return "Проверьте данные профиля CSQTT"
+        if (diagKey.isNotEmpty() && !QwdttConfig.isValidDiagKey(diagKey)) return "Проверьте данные профиля CSQTT"
+        if (deviceId.any { it == '|' || it == '\n' || it == '\r' }) return "Проверьте данные профиля CSQTT"
         if (!teams) {
             if (vkAccessToken.length > MAX_TOKEN_LENGTH || vkAccessToken.any { it.isWhitespace() }) {
                 return "Проверьте VK-токен профиля CSQTT"
@@ -56,6 +70,7 @@ data class CsqttConfig(
 
     companion object {
         const val DEFAULT_SERVER_PORT = 46000
+        const val DEFAULT_DIRECT_PORT = 56002
         val DEFAULT_WORKERS = 10
         const val MAX_HASHES = 6
         const val MIN_HASH_LENGTH = 16
@@ -85,7 +100,7 @@ data class CsqttConfig(
             val array = obj.optJSONArray("hashes")
             if (array != null) {
                 for (i in 0 until array.length()) {
-                    array.optString(i).takeIf { it.isNotBlank() }?.let(hashes::add)
+                    QwdttConfig.stripVkHash(array.optString(i)).takeIf { it.isNotBlank() }?.let(hashes::add)
                 }
             }
             val rawVkAnonPath = obj.optString("vk_anon_path").ifEmpty { "vkcalls" }
@@ -138,6 +153,13 @@ data class CsqttConfig(
                     obj.optString("vk_auth") == "teams" -> true
                     else -> true
                 },
+                turnTcp = obj.optBoolean("turn_tcp", false),
+                directPort = listOf("direct_port", "directPort", "direct").firstOrNull(obj::has)
+                    ?.let { obj.optInt(it, DEFAULT_DIRECT_PORT) } ?: DEFAULT_DIRECT_PORT,
+                diagKey = obj.optString("diag_key")
+                    .ifEmpty { obj.optString("diagKey").ifEmpty { obj.optString("dk") } }.trim(),
+                customTurnIps = obj.optString("custom_turn_ips"),
+                deviceId = obj.optString("device_id"),
             )
         }
     }

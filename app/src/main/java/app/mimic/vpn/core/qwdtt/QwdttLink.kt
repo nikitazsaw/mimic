@@ -89,13 +89,22 @@ object QwdttLink {
             if (array.length() > 0) json.put("hashes", array)
         }
         params["mode"]?.let { json.put("mode", it) }
-        params["raw_port"]?.let { json.put("raw_port", it.toIntOrNull() ?: return null) }
+        (params["raw_port"] ?: params["raw"])?.let { json.put("raw_port", it.toIntOrNull() ?: return null) }
         params["wg_port"]?.let { json.put("wg_port", it.toIntOrNull() ?: return null) }
         params["local_port"]?.let { json.put("local_port", it.toIntOrNull() ?: return null) }
+        (params["direct_port"] ?: params["direct"])?.let { json.put("direct_port", it.toIntOrNull() ?: return null) }
         params["workers"]?.let { json.put("workers", it.toIntOrNull() ?: return null) }
         params["obfs"]?.let { json.put("obfs", it) }
-        params["captcha"]?.let { json.put("captcha_mode", it) }
+        (params["captcha_mode"] ?: params["captcha"])?.let { json.put("captcha_mode", it) }
+        params["device_id"]?.let { json.put("device_id", it) }
         params["device"]?.let { json.put("device_id", it) }
+        params["hash_source"]?.let { json.put("hash_source", it) }
+        params["go_dns"]?.let { json.put("go_dns", it) }
+        params["vk_anon_path"]?.let { json.put("vk_anon_path", it) }
+        (params["diag_key"] ?: params["dk"])?.let { json.put("diag_key", it) }
+        params["custom_turn_ips"]?.let { json.put("custom_turn_ips", it) }
+        params["turn_transport"]?.let { json.put("turn_transport", it) }
+        params["turn_tcp"]?.let { json.put("turn_tcp", it.lowercase() in listOf("1", "true")) }
         return json
     }
 

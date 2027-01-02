@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 
 class WdttLaunchConfigTest {
 
@@ -213,6 +214,22 @@ class WdttLaunchConfigTest {
         val args = WdttLaunchExtras.masqueArgs(enabled.args, masqueFile)
         assertTrue(args.contains("-rt-masque-accept-tos=true"))
         assertEquals(masqueFile.absolutePath, args.valueAfter("-rt-masque-config"))
+        assertFalse(args.contains("-warp-api-relay"))
+    }
+
+    @Test
+    fun deviceInfoContainsCountryAndReferenceKeys() {
+        val info = JSONObject(WdttDeviceInfo.build(Locale.forLanguageTag("ru-RU"), "Asia/Yekaterinburg"))
+        assertEquals("RU", info.getString("country"))
+        assertEquals("ru-RU", info.getString("locale"))
+        assertEquals("Asia/Yekaterinburg", info.getString("time_zone"))
+        assertEquals("Mimic", info.getString("app_version"))
+        for (key in listOf(
+            "name", "manufacturer", "brand", "model", "android_version", "sdk", "abi",
+            "app_version", "locale", "country", "time_zone",
+        )) {
+            assertTrue("device_info без ключа $key", info.has(key))
+        }
     }
 
     @Test

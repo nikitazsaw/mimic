@@ -13,25 +13,18 @@ data class QwdttLaunchSpec(
         const val CSQTT_CONFIG_FLAG = "-csqtt-config"
 
         /**
-         * Запуск qWDTT: режим `-mode rawtun` + `-tun-fd-sock` (abstract UDS),
-         * приложение передаёт TUN fd push-handoff'ом
-         * ([app.mimic.vpn.core.transport.TunHandoff]).
+         * Запуск qWDTT/CSQTT как в Rawline CarrierProcess: только
+         * `<libqwdtt.so> -config <файл>` или `-csqtt-config <файл>`; ядро
+         * поднимает локальный SOCKS5, TUN обслуживает SocksTunBridge.
          */
         fun build(
             binaryPath: String,
             configPath: String,
-            tunFdSocketName: String,
             isCsqtt: Boolean = false,
         ): QwdttLaunchSpec {
             val flag = if (isCsqtt) CSQTT_CONFIG_FLAG else CONFIG_FLAG
             return QwdttLaunchSpec(
-                argv = listOf(
-                    binaryPath,
-                    flag,
-                    configPath,
-                    "-mode=rawtun",
-                    "-tun-fd-sock=$tunFdSocketName",
-                ),
+                argv = listOf(binaryPath, flag, configPath),
                 env = emptyMap(),
             )
         }
