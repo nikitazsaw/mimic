@@ -750,7 +750,13 @@ class MimicViewModel(application: Application) : AndroidViewModel(application) {
             errors[AddField.NAME] = app.getString(R.string.add_err_name)
         }
         if (form.protocol == Protocol.ROVS) {
-            errors.putAll(RovsFormMapper.validate(form.host, form.port, form.secret, form.rovs))
+            // Профиль из ссылки с VK-токеном (auto_js) хранит токен, а не хеши:
+            // при редактировании передаём его, чтобы пустые хеши не блокировали сохранение.
+            val base = form.editingId?.let { id ->
+                profiles.value.firstOrNull { it.id == id && it.protocol == Protocol.ROVS }
+                    ?.let { stored -> runCatching { container.rovsProfiles.decode(stored.config) }.getOrNull() }
+            }
+            errors.putAll(RovsFormMapper.validate(form.host, form.port, form.secret, form.rovs, base))
         } else if (TotsFormMapper.supports(form.protocol)) {
             errors.putAll(
                 TotsFormMapper.validate(

@@ -236,6 +236,27 @@ class RovsFormMapperTest {
     }
 
     @Test
+    fun validateAllowsEmptyHashesForAutoJsTokenProfile() {
+        val link = app.mimic.vpn.core.rovs.RovsLinkParser.parse(
+            "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=pw&token=abcdef0123456789",
+        ).getOrThrow()
+        val base = link.toConfig()
+        val form = RovsFormMapper.fromConfig(base)
+        assertTrue(form.hashes.isEmpty())
+        // Без сохранённой конфигурации пустые хеши — ошибка.
+        assertEquals(
+            RovsErrorMessages.HASH_REQUIRED,
+            RovsFormMapper.validate("203.0.113.7", "46000", "pw", form)[AddField.HASHES],
+        )
+        // С base (auto_js + токен) форма сохраняется, токен переносится в конфиг.
+        assertTrue(RovsFormMapper.validate("203.0.113.7", "46000", "pw", form, base).isEmpty())
+        val saved = RovsFormMapper.toConfig("203.0.113.7", "46000", "pw", form, base)
+        assertEquals("abcdef0123456789", saved.vkAccessToken)
+        assertEquals(RovsVkHashMode.AUTO_JS, saved.vkHashMode)
+        assertNull(saved.validationError())
+    }
+
+    @Test
     fun tokenLinkConfigUsesAutoJsMode() {
         val link = app.mimic.vpn.core.rovs.RovsLinkParser.parse(
             "rovs://connect?v=2&host=203.0.113.7&peer=46000&password=pw&token=abcdef0123456789",

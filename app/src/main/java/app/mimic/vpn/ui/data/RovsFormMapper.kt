@@ -175,11 +175,17 @@ object RovsFormMapper {
         )
     }
 
+    /**
+     * [base] — сохранённая конфигурация при редактировании: профиль из ссылки
+     * с VK-токеном (auto_js) хранит токен вместо хешей, поэтому пустые хеши в
+     * форме для него допустимы — токен переносится в [toConfig].
+     */
     fun validate(
         host: String,
         port: String,
         password: String,
         rovs: RovsFormState,
+        base: RovsConfig? = null,
     ): Map<AddField, String> {
         val errors = linkedMapOf<AddField, String>()
         val trimmedHost = host.trim()
@@ -205,7 +211,11 @@ object RovsFormMapper {
                 errors[AddField.SECRET] = ERR_PASSWORD_TOO_LONG
         }
         if (rovs.provider == RovsProvider.VK_CALLS) {
-            parseHashes(rovs.hashes).error?.let { errors[AddField.HASHES] = it }
+            val keepAutoJs = base != null && base.provider == rovs.provider &&
+                base.vkHashMode == RovsVkHashMode.AUTO_JS && !base.vkAccessToken.isNullOrBlank()
+            if (!(keepAutoJs && rovs.hashes.isBlank())) {
+                parseHashes(rovs.hashes).error?.let { errors[AddField.HASHES] = it }
+            }
         }
         val turnPort = rovs.turnPort.trim()
         if (turnPort.isNotEmpty()) {
